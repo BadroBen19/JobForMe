@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "StudentJobAgent"
+version = "1.0.0"
+requires-python = ">=3.12"
+description = "Découverte d'offres étudiantes et préparation de candidatures à Lyon"
+dependencies = ["httpx>=0.27,<0.29", "pydantic>=2.10,<3", "ruamel.yaml>=0.18,<0.20", "cryptography>=44,<49"]
+
+[project.scripts]
+studentjob = "studentjob.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["studentjob*"]
+
+[tool.setuptools.package-data]
+studentjob = ["templates/*.tex", "communes.json"]

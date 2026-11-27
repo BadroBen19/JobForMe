@@ -1,0 +1,19 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[margin=19mm,top=17mm,bottom=16mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{DejaVu Sans}
+\usepackage{xcolor}
+\definecolor{ink}{HTML}{192D39}
+\definecolor{accent}{HTML}{20596A}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\raggedright
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\newcommand{\cvsection}[1]{\par\vspace{7pt}{\color{accent}\bfseries\large #1}\par\vspace{2pt}}
+\newcommand{\cvrole}[1]{\par\vspace{4pt}{\bfseries #1}\par}
+\begin{document}
+\fontsize{10.5pt}{13.5pt}\selectfont
+\color{ink}
+@@BODY@@
+\end{document}

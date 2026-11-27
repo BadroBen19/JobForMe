@@ -1,0 +1,72 @@
+name: StudentJobAgent
+on:
+  schedule:
+    - cron: '17 6,18 * * *'
+  workflow_dispatch:
+    inputs:
+      delivery_id:
+        description: 'Optional job ID to reconcile after inspecting the private Telegram chat'
+        required: false
+        type: string
+      observed:
+        description: 'Outcome observed in Telegram (used only with delivery_id)'
+        type: choice
+        options: [received, absent]
+permissions:
+  contents: write
+concurrency:
+  group: studentjob-private-state
+  cancel-in-progress: false
+jobs:
+  search:
+    if: github.event.repository.private == true && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ fromJSON(vars.AGENT_TIMEOUT_MINUTES || '22') }}
+    env:
+      STATE_CHECKOUT: /tmp/studentjob-private-state
+      GITHUB_REPOSITORY_VISIBILITY: private
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends texlive-xetex fonts-dejavu-core poppler-utils > /dev/null
+          python -m pip install --quiet .
+      - name: Open durable state
+        run: bash scripts/state-checkout.sh
+      - name: Load private master
+        env:
+          MASTER_CV_B64: ${{ secrets.MASTER_CV_B64 }}
+        run: |
+          umask 077
+          test -n "$MASTER_CV_B64"
+          printf '%s' "$MASTER_CV_B64" | base64 --decode > "$RUNNER_TEMP/master.tex"
+          python -m studentjob init "$RUNNER_TEMP/master.tex"
+      - name: Discover and prepare
+        env:
+          STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
+          STUDENTJOB_TELEGRAM: ${{ vars.STUDENTJOB_TELEGRAM }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
+          FT_CLIENT_ID: ${{ secrets.FT_CLIENT_ID }}
+          FT_CLIENT_SECRET: ${{ secrets.FT_CLIENT_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          DELIVERY_ID: ${{ inputs.delivery_id }}
+          OBSERVED: ${{ inputs.observed }}
+        run: |
+          if [[ -n "$DELIVERY_ID" ]]; then
+            python -m studentjob resolve-delivery "$DELIVERY_ID" "$OBSERVED"
+          else
+            python -m studentjob run
+          fi
