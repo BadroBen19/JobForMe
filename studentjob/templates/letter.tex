@@ -1,0 +1,23 @@
+\documentclass[a4paper,10pt]{article}
+% Same identity as the CV. Everything is left-aligned so text extraction keeps the reading order.
+\usepackage[left=22mm,right=22mm,top=20mm,bottom=18mm]{geometry}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\defaultfontfeatures{Ligatures=TeX}
+\IfFontExistsTF{Noto Sans}{\setmainfont{Noto Sans}}{%
+  \IfFontExistsTF{Liberation Sans}{\setmainfont{Liberation Sans}}{\setmainfont{DejaVu Sans}}}
+\definecolor{ink}{HTML}{25282B}
+\definecolor{side}{HTML}{1D3B4F}
+\definecolor{accent}{HTML}{D96C2F}
+\definecolor{muted}{HTML}{646B71}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\raggedright
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\begin{document}
+\fontsize{10.5pt}{15pt}\selectfont
+\color{ink}
+@@BODY@@
+\end{document}

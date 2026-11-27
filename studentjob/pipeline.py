@@ -7,12 +7,12 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from .ai import Deferred, EvidenceProvider
-from .documents import DocumentError, build_packet
+from .documents import DocumentError, build_packet, clean_title
 from .network import AGENT, Network, Skipped, SourceError
 from .scoring import SENIOR, assess, extract
 from .sources.boards import Adzuna, FranceTravail, Inbox, Jooble
 from .sources.flatchr import Flatchr
-from .sources.scraped import HelloWork, Indeed
+from .sources.scraped import HelloWork, Indeed, JobToday, StudentJob
 from .sources.feeds import FeedSource
 from .tailoring import rank
 from .telegram import Telegram
@@ -21,8 +21,15 @@ from .text import digest, norm
 LOG = logging.getLogger("studentjob")
 
 API = {"adzuna": Adzuna, "jooble": Jooble, "france-travail": FranceTravail}
-SCRAPERS = {"indeed": Indeed, "hellowork": HelloWork}
+SCRAPERS = {"indeed": Indeed, "hellowork": HelloWork, "jobtoday": JobToday, "studentjob": StudentJob}
 PARIS = ZoneInfo("Europe/Paris")
+
+
+def same_offer(job, key):
+    """Employer + cleaned title: the same vacancy published on several sites."""
+    if not job.company:
+        return key
+    return norm(job.company) + "|" + norm(clean_title(job.title))
 
 
 def log(event, **fields):
@@ -87,7 +94,12 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
         sender = Telegram(client) if cfg.telegram else None
         candidates = []
         reviewable = []
+        offer_of = {}
+        taken = {}
         for row, job in store.entries(today):
+            offer_of[row["id"]] = same_offer(job, row["id"])
+            if row["delivery"] == "sent" or row["stage"] == "prepared":
+                taken.setdefault(offer_of[row["id"]], row["id"])
             a = assess(job, cfg, today)
             if row["assessment"] != a.model_dump_json():
                 store.update(row["id"], assessment=a.model_dump_json())
@@ -116,6 +128,11 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
             key = row["id"]
             if row["delivery"] == "sent":
                 continue
+            if taken.setdefault(offer_of[key], key) != key:
+                # Already prepared or sent from another site: never apply twice.
+                if row["stage"] != "duplicate":
+                    store.update(key, stage="duplicate")
+                continue
             material = job.model_dump(mode="json", exclude={"collected"})
             revision = digest(
                 json.dumps(
@@ -124,7 +141,7 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                         profile.master_sha256,
                         cfg.ai.provider, cfg.ai.model,
                         cfg.cover_letters,
-                        "template-v3",
+                        "template-v4",
                     ],
                     sort_keys=True,
                 )
@@ -163,9 +180,14 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                     sender = None
         if sender and cfg.digest:
             seen = store.notified()
-            fresh = sorted(
-                (x for x in reviewable if x[0]["id"] not in seen), key=lambda x: -x[2].score
-            )[: cfg.digest_max]
+            known = set(taken) | {offer_of[i] for i in seen if i in offer_of}
+            fresh = []
+            for x in sorted(reviewable, key=lambda x: -x[2].score):
+                offer = offer_of[x[0]["id"]]
+                if x[0]["id"] not in seen and offer not in known:
+                    known.add(offer)
+                    fresh.append(x)
+            fresh = fresh[: cfg.digest_max]
             if fresh and await sender.digest([(j, a) for _, j, a in fresh]):
                 store.mark_notified([r["id"] for r, _, _ in fresh])
                 summary["digest"] = len(fresh)

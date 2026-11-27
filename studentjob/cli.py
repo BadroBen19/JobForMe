@@ -41,7 +41,7 @@ def main(argv=None):
     jobs = sub.add_parser("jobs")
     jobs.add_argument(
         "--stage",
-        choices=["review", "prepared", "rejected", "deferred", "needs_recheck", "discovered"],
+        choices=["review", "prepared", "rejected", "deferred", "needs_recheck", "discovered", "duplicate"],
     )
     resolve = sub.add_parser("resolve-delivery")
     resolve.add_argument("id")

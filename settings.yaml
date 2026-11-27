@@ -38,7 +38,7 @@ flatchr: [auxmerveilleuxdefredfrance, lsnegotium, epicureinvestissement, armandt
 apis: [france-travail, jooble, adzuna]
 # Pages de résultats Indeed / HelloWork lues avec Scrapling (pip install ".[scrape]").
 # Usage personnel, faible volume : quelques pages par recherche, une requête toutes les 5-7 s.
-scrapers: [indeed, hellowork]
+scrapers: [indeed, hellowork, jobtoday, studentjob]
 scrape_queries: ["étudiant", "week-end", "samedi dimanche", "job étudiant"]
 # Nombre maximal d'annonces ouvertes par site et par exécution (les offres déjà connues ne sont pas rouvertes).
 scrape_details_per_run: 20

@@ -133,3 +133,59 @@ class HelloWorkTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(j.full_description)
         self.assertEqual(j.url, "https://www.hellowork.com/fr-fr/emplois/111.html")
         self.assertIn("CDI", j.contract)
+
+
+
+
+class JobTodayTests(unittest.IsolatedAsyncioTestCase):
+    async def test_native_external_and_full_time(self):
+        from studentjob.sources.scraped import JobToday
+        items = [
+            {"payload": {"key": "AAA111", "role": "Équipier week-end (H/F)", "companyName": "Resto", "employmentType": "PART_TIME",
+                         "isExternalJob": False, "canonicalUrl": "/fr/emploi/equipier-AAA111", "postedSecondsAgo": 3600,
+                         "salary": {"from": 12.5, "period": "HOURLY"}, "addressInfo": {"display": {"city": "Lyon"}}}},
+            {"payload": {"key": "ext999", "role": "Vendeur", "companyName": "Ailleurs", "employmentType": "PART_TIME",
+                         "isExternalJob": True, "externalUrl": "https://employer.invalid/offre/9", "addressInfo": {"display": {"city": "Lyon"}}}},
+            {"payload": {"key": "FT1", "role": "Manager", "employmentType": "FULL_TIME", "canonicalUrl": "/fr/emploi/x-FT1"}},
+        ]
+        data = {"props": {"pageProps": {"feed": {"sections": [{"type": "items", "items": items}]}, "pagination": {"hasNext": False}}}}
+        posting_ld = {"@type": "JobPosting", "title": "Équipier week-end", "description": "<p>Samedi et dimanche</p>",
+                      "employmentType": "PART_TIME", "jobLocation": {"address": {"addressLocality": "Lyon", "postalCode": "69003"}}}
+        pages = {"lyon": Page('<script id="__NEXT_DATA__" type="application/json">' + json.dumps(data) + "</script>"),
+                 "equipier-AAA111": Page(elements={'script[type="application/ld+json"]': [Element(text=json.dumps(posting_ld))]})}
+        requested = []
+
+        class Fake(JobToday):
+            async def get(self, url, params=None):
+                requested.append(url.rsplit("/", 1)[-1])
+                return pages[url.rsplit("/", 1)[-1]]
+
+        s = Fake()
+        batch = await s.collect(None, settings(max_source_pages=1))
+        self.assertEqual(requested, ["lyon", "equipier-AAA111"])  # reposted offer never opened
+        by_id = {j.external_id: j for j in batch.jobs}
+        self.assertEqual(set(by_id), {"AAA111", "ext999"})
+        self.assertTrue(by_id["AAA111"].full_description)
+        self.assertEqual(by_id["ext999"].url, "https://employer.invalid/offre/9")
+        self.assertFalse(by_id["ext999"].full_description)
+
+
+class StudentJobTests(unittest.IsolatedAsyncioTestCase):
+    async def test_adverts_are_skipped(self):
+        from studentjob.sources.scraped import StudentJob
+        html = ('<a href="/offre/111-vendeur-week-end-lyon">x</a><a href="/offre/222-gagnez-de-l-argent-avec-des-sondages">y</a>'
+                '<a href="/offre/333-a-la-recherche-d-un-job-a-nike">z</a>')
+        ld = {"@type": "JobPosting", "title": "Vendeur week-end", "description": "<p>Samedi</p>", "identifier": {"value": "3"},
+              "jobLocation": [{"address": {"addressLocality": "Lyon", "postalCode": "69002"}}]}
+        pages = {"lyon": Page(html), "111-vendeur-week-end-lyon": Page(elements={'script[type="application/ld+json"]': [Element(text=json.dumps(ld))]})}
+        requested = []
+
+        class Fake(StudentJob):
+            async def get(self, url, params=None):
+                requested.append(url.rsplit("/", 1)[-1])
+                return pages[url.rsplit("/", 1)[-1]]
+
+        batch = await Fake().collect(None, settings())
+        self.assertEqual(requested, ["lyon", "111-vendeur-week-end-lyon"])
+        j, = batch.jobs
+        self.assertEqual((j.external_id, j.postal_code, j.full_description), ("111", "69002", True))

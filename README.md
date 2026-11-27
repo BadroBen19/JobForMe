@@ -1,8 +1,9 @@
 # JobForMe — StudentJobAgent
 
 Trouve des jobs étudiants **exclusivement le week-end (10–16 h/semaine)** autour de Mermoz-Pinel (Lyon 8e),
-prépare pour chaque offre compatible un CV d'une page adapté + un message de candidature,
-et envoie le tout sur Telegram. Tourne seul sur GitHub Actions deux fois par jour (6 h 17 et 18 h 17 UTC).
+prépare pour chaque offre compatible un CV d'une page adapté, une lettre de motivation et un message de
+candidature, et envoie le tout sur Telegram. Tourne seul sur le PC : 2 min après chaque démarrage, puis à
+7 h, 10 h, 13 h, 16 h, 19 h et 22 h (un créneau manqué pendant la veille est rattrapé au réveil).
 
 ## Comment ça marche
 
@@ -25,10 +26,12 @@ Sources ──► Collecte ──► SQLite (dédoublonnage) ──► Analyse �
    [ats.tex](studentjob/templates/ats.tex)) est sur une colonne, en Noto Sans, sans tableau ni icône ;
    chaque PDF est vérifié : une page, et tout le texte ressort de l'extraction exactement et dans l'ordre.
    Le CV n'est construit qu'à partir de faits de ton CV maître ; l'IA (optionnelle) ne peut que les réordonner.
-6. **Telegram** — un message par offre sélectionnée avec les fichiers, plus une liste des offres
-   « à vérifier » (week-end probable mais non confirmé, extrait seulement…), chaque offre n'y apparaissant qu'une fois.
-7. **Sauvegarde** — sur GitHub, la base et les dossiers sont chiffrés (Fernet) et poussés sur la branche
-   `studentjob-state` du dépôt **privé**.
+6. **Telegram** — pour chaque offre sélectionnée, un album : `CV_Adem_BENBLAL_<Employeur>.pdf` avec la fiche
+   de l'offre (poste, lieu et distance, contrat, heures, salaire, score, points à vérifier, lien pour postuler)
+   et `Lettre_…pdf` avec le message de candidature à copier d'un appui. Plus une liste des offres
+   « à vérifier » (plausibles mais non confirmées), chaque offre n'y apparaissant qu'une fois.
+7. **Sauvegarde** — en local, tout reste dans `state/` et `applications/`. Le workflow GitHub (lancement
+   manuel seulement) chiffre la base et les dossiers sur la branche `studentjob-state` du dépôt **privé**.
 
 ## Mise en route
 
@@ -53,7 +56,16 @@ Il faut XeLaTeX (`texlive-xetex`) ou [Tectonic](https://tectonic-typesetting.git
 | `scripts/local jobs --stage review` | liste les offres d'une étape (JSON) |
 | `scripts/local resolve-delivery <id> received\|absent` | après un envoi Telegram incertain ou refusé |
 
-### GitHub Actions
+### Lancement automatique (PC)
+
+```bash
+scripts/install-timer.sh            # installe / met à jour le minuteur systemd (utilisateur, sans root)
+scripts/install-timer.sh --remove   # le désinstalle
+systemctl --user list-timers jobforme.timer   # prochain passage
+journalctl --user -u jobforme -f              # journal des passages
+```
+
+### GitHub Actions (lancement manuel)
 
 Secrets du dépôt (Settings → Secrets and variables → Actions) :
 

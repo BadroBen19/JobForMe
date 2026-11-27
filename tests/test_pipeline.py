@@ -122,12 +122,14 @@ class FullPipeline(unittest.IsolatedAsyncioTestCase):
         def respond(req):
             outbound.append(req.url.path)
             self.assertEqual(checkpointed[-1],"in_flight")
-            self.assertIn(b"attach://f0",req.content)
-            self.assertIn(b"tailored_cv.pdf",req.content)
-            self.assertIn(b"tailored_cv.tex",req.content)
-            self.assertIn(b"cover_letter.txt",req.content)
+            self.assertIn(b"attach://cv",req.content)
+            self.assertIn(b"attach://letter",req.content)
+            self.assertIn(b'filename="CV_',req.content)
+            self.assertIn(b'filename="Lettre_',req.content)
+            self.assertNotIn(b".tex",req.content)  # PDFs only
+            self.assertIn(b"<pre>",req.content)  # tap-to-copy application message
             self.assertIn(b"123",req.content)
-            return httpx.Response(200,json={"ok":True,"result":[{}, {}, {}]})
+            return httpx.Response(200,json={"ok":True,"result":[{}, {}]})
         cfg=settings(feeds=[],telegram=True)
         kwargs=dict(offline=True,transport=httpx.MockTransport(respond))
         a=await run(self.root,cfg,self.p,self.store,checkpoint,**kwargs)
@@ -135,8 +137,11 @@ class FullPipeline(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((a["prepared"],b["prepared"],len(outbound)),(1,0,1))
         folder,=list((self.root/"applications").iterdir())
         self.assertEqual({p.name for p in folder.iterdir()},{"tailored_cv.tex","tailored_cv.pdf","job.json",
-                        "changes_report.json","job_description.txt","cover_letter.txt","application_message.txt"})
+                        "changes_report.json","job_description.txt","cover_letter.txt","cover_letter.pdf",
+                        "application_message.txt"})
         self.assertTrue((folder/"tailored_cv.pdf").read_bytes().startswith(b"%PDF"))
+        self.assertTrue((folder/"cover_letter.pdf").read_bytes().startswith(b"%PDF"))
+        self.assertIn("Madame, Monsieur",(folder/"cover_letter.txt").read_text())
         report=json.loads((folder/"changes_report.json").read_text())
         self.assertTrue(any("Permis B" in v for v in report["requirements_needing_review"]))
         self.assertNotIn("Permis B",(folder/"tailored_cv.tex").read_text())

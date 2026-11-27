@@ -15,6 +15,11 @@ class DocumentError(Exception):
 
 
 TEMPLATE = Path(__file__).with_name("templates") / "ats.tex"
+LETTER = Path(__file__).with_name("templates") / "letter.tex"
+MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+          "septembre", "octobre", "novembre", "décembre"]
+# Duties shown per experience, most relevant role first; tried in order until the CV fits one page.
+BUDGETS = [(3, 2, 1), (2, 2, 1), (2, 1, 1), (1, 1, 1)]
 ESCAPES = {
     "\\": r"\textbackslash{}",
     "{": r"\{",
@@ -38,7 +43,56 @@ def escape(text):
     return re.sub(r"(\d) (?=h\b|heures?\b|€|ans?\b|km\b|min\b)", r"\1~", value)
 
 
+ACRONYMS = {"CDI", "CDD", "RH", "IT", "ASH", "AES", "AVS", "EHPAD", "SSIAD", "CACES", "SAV", "BTP", "VTC"}
+
+
+def clean_title(title):
+    """Readable job title: no gender markers, no shouting capitals."""
+    t = re.sub(r"\s*[\(\[]?\b(?:H\s*/\s*F|F\s*/\s*H|H\s*-\s*F|F\s*-\s*H|M\s*/\s*F)\b[\)\]]?", "", title, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -–|,:/")
+    # "CDI étudiant 10h : Employé polyvalent" -> "Employé polyvalent"
+    head, sep, tail = t.partition(":")
+    if sep and tail.strip() and re.search(r"(?i)\b(?:cdi|cdd|job|emploi|contrat|temps partiel|étudiant|\d+\s*h)\b", head):
+        t = tail.strip()
+    shouting = [w for w in re.findall(r"\w+", t) if len(w) >= 5 and w.isupper() and w not in ACRONYMS]
+    letters = [c for c in t if c.isalpha()]
+    if shouting and sum(c.isupper() for c in letters) / len(letters) > 0.7:
+        t = re.sub(r"\w+", lambda m: m[0] if m[0] in ACRONYMS else m[0].lower(), t)
+        t = t[:1].upper() + t[1:]
+    return t or title
+
+
+def poste_de(title):
+    """"poste de vendeur" / "poste d’employé" (elision before a vowel or a mute h)."""
+    first = title.split(" ", 1)[0]
+    if not (len(first) > 1 and first.isupper()):  # keep acronyms such as "CDI" or "ASH"
+        title = title[:1].lower() + title[1:]
+    return ("poste d’" if title[:1].lower() in "aeiouyéèêëàâîïôûh" else "poste de ") + title
+
+
+def file_label(text):
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Za-z0-9]+", "_", ascii_text).strip("_")[:40]
+
+
+# Natural first-person sentences for the master CV duties; other duties use the generic rules below.
+SENTENCES = {
+    "Ménage, préparation des repas": "J’ai fait le ménage et préparé les repas.",
+    "Accueil et service des clients, conseil sur les produits": "J’ai accueilli, servi et conseillé les clients sur les produits.",
+    "Encaissement, mise en place de la vitrine, hygiène du magasin": "J’ai tenu la caisse, mis en place la vitrine et veillé à l’hygiène du magasin.",
+    "Tenue de la caisse, encaissement (espèces et carte), rendu de monnaie": "J’ai tenu la caisse et encaissé les paiements en espèces et par carte.",
+    "Réception de la marchandise, mise en rayon, rotation des produits et dates": "J’ai réceptionné la marchandise, mis en rayon et contrôlé les dates des produits.",
+    "Service en salle et en terrasse, prise de commandes": "J’ai assuré le service en salle et en terrasse et pris les commandes.",
+    "Préparation de boissons simples à la machine à café manuelle": "J’ai préparé des boissons simples à la machine à café.",
+    "Comme gérant : organisation de l'équipe, caisse, stocks, commandes fournisseurs, ouverture et fermeture":
+        "En tant que gérant, j’ai organisé l’équipe, géré la caisse, les stocks et les commandes, et assuré l’ouverture et la fermeture.",
+    "Aide à la toilette et aux gestes du quotidien": "J’ai aidé une personne âgée pour la toilette et les gestes du quotidien.",
+}
+
+
 def sentence(duty):
+    if duty.strip() in SENTENCES:
+        return SENTENCES[duty.strip()]
     # A short first-person sentence is assembled only from the verified duty.
     lead = duty.split(",")[0].rstrip(".")
     if lead == "Accueil et service des clients":
@@ -76,12 +130,12 @@ def availability(job):
     return AVAILABILITY
 
 
-def content(profile, job, ranked):
+def content(profile, job, ranked, budget=BUDGETS[0]):
     skills = sorted(profile.skills, key=lambda s: relevance(s,job) if job else 0, reverse=True)
     qualities = sorted(profile.qualities, key=lambda s: relevance(s,job) if job else 0, reverse=True)
     used = []
     order = list(dict.fromkeys(f.role for f in ranked))
-    heading = f"Candidature au poste de {job.title}" if job else "Emploi étudiant le week-end"
+    heading = f"Candidature au {poste_de(clean_title(job.title))}" if job else "Emploi étudiant le week-end"
     summary = f"Étudiant en {profile.education[0].degree} à Lyon. "
     if job:
         summary += sentence(ranked[0].text)+" "
@@ -125,7 +179,7 @@ def content(profile, job, ranked):
         put(r"\cvrole{" + escape(e.role) + "}", e.role)
         put(r"\cvorg{" + escape(e.organization) + "}{" + escape(e.period) + "}", e.organization, e.period)
         group = [f for f in ranked if f.role == i]
-        for fact in group[: (2 if index < 2 else 1) if job else 2]:
+        for fact in group[: budget[min(index, len(budget) - 1)] if job else 2]:
             text = reword(fact.text)
             put(r"\cvitem{" + escape(text) + "}", text)
             used.append(fact.id)
@@ -207,37 +261,89 @@ def master_preview(root, profile):
     (root / "resume/ats_master.pdf").write_bytes(pdf)
 
 
-def build_packet(folder, profile, job, assessment, ranked, letter, revision):
-    tex, expected, used, skills = content(profile, job, ranked)
-    pdf = compile_pdf(tex, expected)
-    employer = job.company or "votre établissement"
-    opening = f"Je vous adresse ma candidature pour le poste « {job.title} »"
-    opening += f" pour votre boutique {employer}." if job.company and "boutique" in job.description.lower() else "."
+def tailored_cv(profile, job, ranked):
+    for budget in BUDGETS:
+        tex, expected, used, skills = content(profile, job, ranked, budget)
+        try:
+            return tex, compile_pdf(tex, expected), used, skills
+        except DocumentError as exc:
+            if str(exc) != "one_page_check_failed" or budget == BUDGETS[-1]:
+                raise
+
+
+def writing(profile, job, ranked):
+    """Letter paragraphs and a short message, built only from verified CV facts."""
+    title = clean_title(job.title)
     degree = profile.education[0]
-    top=ranked[0]
-    role=profile.experience[top.role].role
-    match=sentence(top.text)
+    where = f" chez {job.company}" if job.company else ""
+    top = ranked[0]
+    role = profile.experience[top.role].role
+    match = sentence(top.text)
     if match.startswith("J’ai "):
-        match=f"Dans mon travail de {role[0].lower()+role[1:]}, j’ai "+match[len("J’ai "):]
-    schedule=availability(job).replace("Disponible","Je suis disponible",1)
+        match = f"Dans mon travail de {role[0].lower() + role[1:]}, j’ai " + match[len("J’ai "):]
+    second = next((f for f in ranked[1:] if f.role != top.role), ranked[1] if len(ranked) > 1 else None)
+    trait = next((q for q in sorted(profile.qualities, key=lambda q: relevance(q, job), reverse=True)
+                  if "," not in q), None)
+    schedule = availability(job).replace("Disponible", "Je suis disponible", 1)
+    ready = any("immédiatement" in x.lower() for pair in profile.availability for x in pair)
+    paragraphs = [
+        f"Étudiant en {degree.degree} ({degree.school}), je vous adresse ma candidature pour le {poste_de(title)}{where}.",
+        " ".join(filter(None, [match, sentence(second.text) if second else None,
+                               f"Je suis {trait[0].lower() + trait[1:]}." if trait else None])),
+        schedule + (" Je peux commencer dès maintenant." if ready else ""),
+        "Je serais ravi d’échanger avec vous lors d’un entretien. Je vous prie d’agréer, Madame, Monsieur, "
+        "l’expression de mes salutations distinguées.",
+    ]
     message = (
-        f"Bonjour,\n\n{opening} {match} {schedule}\n\nBien cordialement,\n{profile.name}\n"
+        f"Bonjour,\n\nÉtudiant en {degree.degree} à Lyon, je souhaite postuler au {poste_de(title)}{where}. "
+        f"{match} {schedule}\n\nVous trouverez mon CV en pièce jointe. Je reste disponible pour un entretien.\n\n"
+        f"Bien cordialement,\n{profile.name}\n{profile.phone}\n"
     )
+    return title, paragraphs, message
+
+
+def letter_pdf(profile, job, title, paragraphs, today):
+    chunks, expected = [], []
+
+    def put(tex, text):
+        chunks.append(tex)
+        expected.append(text)
+
+    put(r"{\fontsize{16}{20}\selectfont\bfseries\color{side}" + escape(profile.name) + r"}\par", profile.name)
+    for line in (profile.address, profile.phone, profile.email):
+        put(r"{\small\color{muted}" + escape(line) + r"}\par", line)
+    stamp = f"Lyon, le {today.day} {MONTHS[today.month - 1]} {today.year}"
+    put(r"\vspace{14pt}" + escape(stamp) + r"\par", stamp)
+    for line in filter(None, [job.company, job.location]):
+        put(r"\vspace{2pt}{\bfseries " + escape(line) + r"}\par", line)
+    subject = f"Objet : candidature au {poste_de(title)}"
+    put(r"\vspace{16pt}{\bfseries\color{side}" + escape(subject) + r"}\par\vspace{12pt}", subject)
+    put(r"Madame, Monsieur,\par\vspace{8pt}", "Madame, Monsieur,")
+    for text in paragraphs:
+        put(escape(text) + r"\par\vspace{8pt}", text)
+    put(r"\vspace{10pt}{\bfseries " + escape(profile.name) + r"}\par", profile.name)
+    tex = LETTER.read_text().replace("@@BODY@@", "\n".join(chunks))
+    return compile_pdf(tex, expected)
+
+
+def build_packet(folder, profile, job, assessment, ranked, letter, revision):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tex, pdf, used, skills = tailored_cv(profile, job, ranked)
+    title, paragraphs, message = writing(profile, job, ranked)
+    match = paragraphs[1]
     text_letter = (
-        f"Objet — Candidature au poste de {job.title}\n\nMadame, Monsieur,\n\n"
-        f"{opening} Je poursuis un {degree.degree} ({degree.school}).\n\n"
-        f"{match} "
-        + (sentence(ranked[1].text) + " " if len(ranked) > 1 else "")
-        + "\n\n"
-        + schedule
-        + " Je serais heureux d’échanger avec vous sur les missions et l’organisation du poste."
-        f"\n\nBien cordialement,\n{profile.name}\n"
+        f"Objet : candidature au {poste_de(title)}\n\nMadame, Monsieur,\n\n"
+        + "\n\n".join(paragraphs) + f"\n\n{profile.name}\n"
     )
     report = {
         "material_revision": revision,
         "target": job.title,
         "employer": job.company,
-        "match": match + " " + assessment.parts["weekend"].reason + ".",
+        "match": match,
+        "files": {"cv": f"CV_{file_label(profile.name)}_{file_label(job.company or title)}.pdf",
+                  "letter": f"Lettre_{file_label(profile.name)}_{file_label(job.company or title)}.pdf"},
         "profile_sha256": profile.master_sha256,
         "evidence_in_order": used,
         "skills_in_order": skills,
@@ -267,6 +373,9 @@ def build_packet(folder, profile, job, assessment, ranked, letter, revision):
     }
     if letter:
         package["cover_letter.txt"] = text_letter.encode()
+        package["cover_letter.pdf"] = letter_pdf(
+            profile, job, title, paragraphs, datetime.now(ZoneInfo("Europe/Paris")).date()
+        )
     folder.parent.mkdir(exist_ok=True, parents=True, mode=0o700)
     with tempfile.TemporaryDirectory(dir=folder.parent, prefix=".build-") as temp:
         staged = Path(temp) / "package"

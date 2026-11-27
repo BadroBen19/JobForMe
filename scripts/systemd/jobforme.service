@@ -1,0 +1,13 @@
+[Unit]
+Description=JobForMe : recherche d'offres, CV adaptés et envoi Telegram
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Desktop/FindJob
+# Wait up to 2 minutes for the network (boot, Wi-Fi reconnecting after sleep).
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 60); do getent hosts api.telegram.org >/dev/null && exit 0; sleep 2; done; exit 1'
+ExecStart=%h/Desktop/FindJob/scripts/local run
+# 2 = finished but something needs attention (already reported on Telegram / in the log).
+SuccessExitStatus=2
+TimeoutStartSec=25min
+Nice=10

@@ -10,7 +10,7 @@ import json
 import logging
 import random
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from ..geo import area, commune
@@ -36,6 +36,30 @@ def embedded(html, marker):
         return None
 
 
+def posting(page, source, url, external_id, contract=None):
+    """Read the schema.org JobPosting of an offer page into a Job, or raise SourceError."""
+    for script in page.css('script[type="application/ld+json"]'):
+        try:
+            data = json.loads(script.text)
+        except ValueError:
+            continue
+        for item in data if isinstance(data, list) else [data]:
+            if isinstance(item, dict) and item.get("@type") == "JobPosting":
+                item = dict(item, url=url)
+                if isinstance(item.get("jobLocation"), list):
+                    item["jobLocation"] = item["jobLocation"][0] if item["jobLocation"] else {}
+                if isinstance(item.get("hiringOrganization"), str):
+                    item["hiringOrganization"] = {"name": item["hiringOrganization"]}
+                full = from_schema(item, source, datetime.now(UTC))
+                kinds = item.get("employmentType") or ""
+                kinds = " ".join(kinds) if isinstance(kinds, list) else str(kinds)
+                extra = [contract, "temps partiel" if "PART_TIME" in kinds else None,
+                         "temps plein" if "FULL_TIME" in kinds else None]
+                merged = ", ".join(dict.fromkeys(x for x in extra if x))
+                return full.model_copy(update={"external_id": external_id, "contract": merged or full.contract})
+    raise SourceError("blocked")
+
+
 def full_time(job):
     return bool(re.search(r"\b(?:temps plein|temps complet|full time|stage|alternance)\b", norm(job.contract)))
 
@@ -47,6 +71,7 @@ class Scraper:
     def __init__(self):
         self.previous = {}
         self.last = 0.0
+        self.closed = set()  # offers whose page must not be opened (robots.txt)
 
     async def get(self, url, params=None):
         try:
@@ -91,7 +116,7 @@ class Scraper:
             prev = self.previous.get(key)
             if prev and prev.full_description:
                 job = prev.model_copy(update={"collected": datetime.now(UTC), "removed": False})
-            elif opened < cfg.scrape_details_per_run and not full_time(job):
+            elif opened < cfg.scrape_details_per_run and not full_time(job) and key not in self.closed:
                 try:
                     job = await self.detail(job)
                 except SourceError as exc:
@@ -233,21 +258,111 @@ class HelloWork(Scraper):
         )
 
     async def detail(self, job):
-        res = await self.get(job.url)
-        for script in res.css('script[type="application/ld+json"]'):
+        return posting(await self.get(job.url), self.name, job.url, job.external_id, job.contract)
+
+
+class JobToday(Scraper):
+    """Part-time offers around Lyon; the result page embeds its data, offer pages carry JSON-LD."""
+
+    name = "jobtoday"
+    base = "https://jobtoday.com"
+
+    async def collect(self, net, cfg):
+        batch = Batch()
+        cards = {}
+        for page in range(1, cfg.max_source_pages + 1):
+            # Native offers only: the rest are reposts from other boards (mostly unrelated full-time
+            # roles) whose JobToday pages are disallowed to robots anyway.
+            params = {"employmentTypes": "PART_TIME", "showOnlyNativeJobs": "true"} | ({"page": page} if page > 1 else {})
             try:
-                data = json.loads(script.text)
-            except ValueError:
+                res = await self.get(self.base + "/fr/emplois/lyon", params)
+            except SourceError as exc:
+                if str(exc) == "http_410":  # JobToday answers "410 Gone" when nothing matches
+                    break
+                raise
+            html = res.body.decode("utf-8", "replace")
+            m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+            if not m:
+                if not cards:
+                    raise SourceError("blocked_or_layout_changed")
+                break
+            props = json.loads(m[1])["props"]["pageProps"]
+            for section in props["feed"]["sections"]:
+                for item in section.get("items") or []:
+                    try:
+                        job = self.card(item["payload"])
+                        if job:
+                            cards.setdefault(job.external_id, job)
+                    except (ValueError, KeyError, TypeError):
+                        batch.invalid += 1
+            if not (props.get("pagination") or {}).get("hasNext"):
+                break
+        return await self.finish(cards, cfg, batch)
+
+    def card(self, r):
+        if r.get("employmentType") == "FULL_TIME":
+            return None
+        external = bool(r.get("isExternalJob"))
+        url = r.get("externalUrl") if external else r.get("canonicalUrl")
+        if not url:
+            return None
+        if url.startswith("/"):
+            url = self.base + url
+        if external:
+            self.closed.add(r["key"])  # JobToday's /_ext_/ pages are disallowed to robots
+        pay = r.get("salary") or {}
+        salary = None
+        if pay.get("from"):
+            unit = {"HOURLY": "€ / heure", "MONTHLY": "€ / mois"}.get(pay.get("period"), "€")
+            salary = f"{pay['from']:g}" + (f"–{pay['to']:g}" if pay.get("to") else "") + " " + unit
+        age = r.get("postedSecondsAgo")
+        published = (datetime.now(PARIS) - timedelta(seconds=age)).date() if isinstance(age, (int, float)) else None
+        return Job(
+            source=self.name,
+            external_id=r["key"][:200],
+            title=clean(r["role"]),
+            company=r.get("companyName") or None,
+            description=clean(r.get("description")) or clean(r["role"]),
+            full_description=False,
+            location=((r.get("addressInfo") or {}).get("display") or {}).get("city"),
+            contract="temps partiel" if r.get("employmentType") == "PART_TIME" else None,
+            salary=salary,
+            experience="Sans expérience" if r.get("experienceNotRequired") else None,
+            published=published,
+            url=url,
+        )
+
+    async def detail(self, job):
+        return posting(await self.get(job.url), self.name, job.url, job.external_id, job.contract)
+
+
+# Paid surveys, candidate pools, generic brand pages and jobs abroad are adverts, not vacancies.
+STUDENTJOB_NOISE = re.compile(
+    r"sondage|panel|enquete|questionnaire|paneliste|pool-de-candidats|a-la-recherche-d-un-job|"
+    r"a-l-etranger|station-de-ski|travail-a-domicile|gagne[rz]?-de-l-argent|region-parisienne"
+)
+
+
+class StudentJob(Scraper):
+    """The public "job étudiant Lyon" page (search URLs are excluded by robots.txt)."""
+
+    name = "studentjob"
+    base = "https://www.studentjob.fr"
+
+    async def collect(self, net, cfg):
+        batch = Batch()
+        cards = {}
+        res = await self.get(self.base + "/job-etudiant/lyon")
+        for href in dict.fromkeys(re.findall(r'href="(/offre/(\d+)-([a-z0-9-]+))"', res.body.decode("utf-8", "replace"))):
+            path, ref, slug = href
+            if STUDENTJOB_NOISE.search(slug):
                 continue
-            for item in data if isinstance(data, list) else [data]:
-                if isinstance(item, dict) and item.get("@type") == "JobPosting":
-                    item = dict(item, url=job.url)
-                    if isinstance(item.get("jobLocation"), list):
-                        item["jobLocation"] = item["jobLocation"][0]
-                    if isinstance(item.get("hiringOrganization"), str):
-                        item["hiringOrganization"] = {"name": item["hiringOrganization"]}
-                    full = from_schema(item, self.name, datetime.now(UTC))
-                    kinds = " ".join(item.get("employmentType") or []) if isinstance(item.get("employmentType"), list) else str(item.get("employmentType") or "")
-                    contract = ", ".join(filter(None, [job.contract, "temps plein" if "FULL_TIME" in kinds else None]))
-                    return full.model_copy(update={"external_id": job.external_id, "contract": contract or full.contract})
-        raise SourceError("blocked")
+            title = slug.replace("-", " ")
+            cards[ref] = Job(source=self.name, external_id=ref, title=title[:1].upper() + title[1:],
+                             description=title, full_description=False, url=self.base + path)
+        if not cards and "/offre/" not in res.body.decode("utf-8", "replace"):
+            raise SourceError("blocked_or_layout_changed")
+        return await self.finish(cards, cfg, batch)
+
+    async def detail(self, job):
+        return posting(await self.get(job.url), self.name, job.url, job.external_id)

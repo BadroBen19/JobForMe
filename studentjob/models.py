@@ -54,7 +54,7 @@ class Settings(Model):
     flatchr: list[str] = []
     apis: list[Literal["adzuna", "jooble", "france-travail"]] = []
     # Job boards read through Scrapling (optional dependency: pip install ".[scrape]").
-    scrapers: list[Literal["indeed", "hellowork"]] = []
+    scrapers: list[Literal["indeed", "hellowork", "jobtoday", "studentjob"]] = []
     scrape_queries: list[str] = Field(
         default_factory=lambda: ["étudiant", "week-end", "samedi dimanche"], min_length=1
     )

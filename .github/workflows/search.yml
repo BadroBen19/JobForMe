@@ -1,7 +1,7 @@
 name: StudentJobAgent
+# The agent runs on the personal PC (scripts/install-timer.sh): Indeed refuses datacenter IPs and two
+# schedules would notify twice. This workflow stays available for manual runs only.
 on:
-  schedule:
-    - cron: '17 6,18 * * *'
   workflow_dispatch:
     inputs:
       delivery_id:

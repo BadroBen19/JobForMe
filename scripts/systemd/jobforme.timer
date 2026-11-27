@@ -1,0 +1,12 @@
+[Unit]
+Description=JobForMe : au démarrage puis toutes les 3 h de 7 h à 22 h
+
+[Timer]
+# Shortly after the PC starts (or the session opens).
+OnStartupSec=2min
+# Every 3 hours during the day. A slot missed during sleep runs as soon as the PC wakes up.
+OnCalendar=*-*-* 07,10,13,16,19,22:00:00
+RandomizedDelaySec=4min
+
+[Install]
+WantedBy=timers.target

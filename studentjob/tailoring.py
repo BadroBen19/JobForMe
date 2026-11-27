@@ -145,7 +145,7 @@ def requirements(job, profile):
             for x in [job.qualifications, job.experience, *lines]
             if x
             and re.search(
-                r"\b(?:requis|exig[eé]|obligatoire|indispensable|dipl[oô]me|permis [BC]|caces|habilitation|\d+ ans? d.exp[eé]rience)",
+                r"\b(?:requis|exig[eé]e?s?\b|obligatoire|indispensable|dipl[oô]me|permis [BC]|caces|habilitation|\d+ ans? d.exp[eé]rience)",
                 x,
                 re.I,
             )
