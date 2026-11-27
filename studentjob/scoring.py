@@ -22,6 +22,13 @@ EXCLUSIVE = (
 )
 
 
+# Supervisory roles are never student jobs, even when they mention weekends.
+SENIOR = re.compile(
+    r"\b(?:responsable|chef|manager|directeur|directrice|adjoint|adjointe|gerant|gerante|"
+    r"superviseur|coordinat\w*|maitre d hotel|assistant manager)\b"
+)
+
+
 def line_matching(text, pattern):
     return next((line[:500] for line in text.splitlines() if re.search(pattern, norm(line))), None)
 

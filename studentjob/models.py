@@ -53,6 +53,12 @@ class Settings(Model):
     feeds: list[Feed] = []
     flatchr: list[str] = []
     apis: list[Literal["adzuna", "jooble", "france-travail"]] = []
+    # Job boards read through Scrapling (optional dependency: pip install ".[scrape]").
+    scrapers: list[Literal["indeed", "hellowork"]] = []
+    scrape_queries: list[str] = Field(
+        default_factory=lambda: ["étudiant", "week-end", "samedi dimanche"], min_length=1
+    )
+    scrape_details_per_run: int = Field(20, ge=0, le=100)
     queries: list[str] = Field(default_factory=lambda: [""], min_length=1)
 
     @model_validator(mode="after")
@@ -60,7 +66,7 @@ class Settings(Model):
         import re
         if any(not re.fullmatch(r"[a-z0-9-]+", slug) for slug in self.flatchr):
             raise ValueError("Invalid tenant slug")
-        names = [f.name for f in self.feeds] + self.apis + ["flatchr-"+s for s in self.flatchr] + ["inbox"]
+        names = [f.name for f in self.feeds] + self.apis + self.scrapers + ["flatchr-"+s for s in self.flatchr] + ["inbox"]
         if len(names) != len(set(names)):
             raise ValueError("Duplicate source name")
         return self

@@ -145,6 +145,14 @@ class Store:
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO cache VALUES(?,?)", (key, json.dumps(value)))
 
+    def latest(self, source):
+        return {
+            r[0]: Job.model_validate_json(r[1])
+            for r in self.db.execute(
+                "SELECT external_id,payload FROM listings WHERE source=?", (source,)
+            )
+        }
+
     def notified(self):
         return {r[0] for r in self.db.execute("SELECT id FROM notified")}
 

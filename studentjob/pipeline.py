@@ -9,16 +9,19 @@ import httpx
 from .ai import Deferred, EvidenceProvider
 from .documents import DocumentError, build_packet
 from .network import AGENT, Network, Skipped, SourceError
-from .scoring import assess, extract
+from .scoring import SENIOR, assess, extract
 from .sources.boards import Adzuna, FranceTravail, Inbox, Jooble
 from .sources.flatchr import Flatchr
+from .sources.scraped import HelloWork, Indeed
 from .sources.feeds import FeedSource
 from .tailoring import rank
 from .telegram import Telegram
 from .text import digest, norm
 
 LOG = logging.getLogger("studentjob")
+
 API = {"adzuna": Adzuna, "jooble": Jooble, "france-travail": FranceTravail}
+SCRAPERS = {"indeed": Indeed, "hellowork": HelloWork}
 PARIS = ZoneInfo("Europe/Paris")
 
 
@@ -36,6 +39,11 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
     )
     if not offline:
         sources.extend(Flatchr(s) for s in cfg.flatchr)
+        sources.extend(SCRAPERS[n]() for n in cfg.scrapers)
+    for source in sources:
+        if hasattr(source, "previous"):
+            # Lets scrapers refresh known complete offers without reopening each page.
+            source.previous = store.latest(source.name)
     sources.append(Inbox(root / "inbox"))
     summary = {"sources": {}, "prepared": 0, "sent": 0, "deferred": 0, "delivery_errors": 0}
     async with httpx.AsyncClient(
@@ -93,8 +101,11 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                     candidates.append((row, job, a))
                     continue
             recent = (current - job.collected).total_seconds() <= 36 * 3600
-            if stage == "review" and recent and (
-                a.parts["weekend"].points or a.parts["heures"].points
+            if (
+                stage == "review"
+                and recent
+                and (a.parts["weekend"].points or a.parts["heures"].points)
+                and not SENIOR.search(norm(job.title))
             ):
                 reviewable.append((row, job, a))
             if row["stage"] != stage:
@@ -113,7 +124,7 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                         profile.master_sha256,
                         cfg.ai.provider, cfg.ai.model,
                         cfg.cover_letters,
-                        "template-v2",
+                        "template-v3",
                     ],
                     sort_keys=True,
                 )

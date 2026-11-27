@@ -7,7 +7,7 @@ from datetime import UTC,datetime
 
 import httpx
 from studentjob.models import Feed
-from studentjob.network import Network,Robots,SourceError
+from studentjob.network import Network,Robots,Skipped,SourceError
 from studentjob.sources.feeds import FeedSource
 from studentjob.sources.structured import from_schema
 from studentjob.sources.boards import Adzuna,FranceTravail,Jooble,Inbox
@@ -58,6 +58,7 @@ class FeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_api_mappings(self):
         class Net:
             async def fetch(self,url,**kwargs):
+                assert kwargs.get("robots") is False, url
                 if "access_token" in url:
                     return httpx.Response(200,json={"access_token":"test-only"})
                 if "francetravail.io" in url:
@@ -79,6 +80,35 @@ class FeedTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(batch.jobs[0].full_description,full)
                 if adapter.name=="jooble":
                     self.assertIsNone(batch.jobs[0].published)
+                if adapter.name=="france-travail":
+                    self.assertEqual(batch.jobs[0].weekly_hours,15)
+
+    async def test_missing_keys_skip_without_network(self):
+        class Net:
+            async def fetch(self,*a,**kw):
+                raise AssertionError("no request without credentials")
+        with patch.dict("os.environ",{},clear=True):
+            for adapter in (FranceTravail(),Adzuna(),Jooble()):
+                with self.assertRaises(Skipped):
+                    await adapter.collect(Net(),settings(queries=["vendeur"]))
+
+    async def test_api_hosts_bypass_crawler_rules(self):
+        paths=[]
+        def handler(req):
+            paths.append(req.url.path)
+            return httpx.Response(200,json={})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await Network(client).fetch("https://api.example.invalid/v1/search",robots=False)
+        self.assertEqual(paths,["/v1/search"])
+
+    async def test_bookmarklet_selection_export(self):
+        data={"@type":"JobPosting","title":"Vendeur week-end - Indeed","description":"Vendeur le samedi et le dimanche",
+              "jobLocation":{"address":{"addressLocality":"Lyon"}},"url":"https://fr.indeed.invalid/viewjob?jk=1",
+              "identifier":"https://fr.indeed.invalid/viewjob?jk=1"}
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp)/"offre-1.json").write_text(json.dumps(data))
+            batch=await Inbox(Path(temp)).collect(None,settings())
+        self.assertEqual((batch.invalid,batch.jobs[0].location,batch.jobs[0].source),(0,"Lyon","inbox/schema-org"))
 
     async def test_structured_export(self):
         data={"@type":"JobPosting","identifier":{"value":"test"},"title":"Vente","description":"<p>Accueil</p>",

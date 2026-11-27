@@ -88,7 +88,7 @@ def parse_master(data: bytes) -> Profile:
         languages=languages,
         availability=re.findall(r"\\dispo\{([^{}]+)\}\{([^{}]+)\}", text),
         projects=[],
-        certifications=[],
+        certifications=re.findall(r"\\permis\{([^{}]+)\}", text),
         master_sha256=hashlib.sha256(data).hexdigest(),
     )
 

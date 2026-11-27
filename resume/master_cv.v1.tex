@@ -1,0 +1,186 @@
+% CV job étudiant (week-end) — compiler avec : ./tectonic cv_job_etudiant.tex
+\documentclass[a4paper,10pt]{article}
+\usepackage[default]{sourcesanspro}
+\usepackage[french]{babel}
+\usepackage[margin=0pt]{geometry}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{fontawesome5}
+\usepackage[hidelinks]{hyperref}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\sloppy
+
+% ---------- Couleurs ----------
+\definecolor{side}{HTML}{1D3B4F}     % bleu pétrole (colonne gauche)
+\definecolor{sidetext}{HTML}{E8EEF2}
+\definecolor{sidemuted}{HTML}{9FB4C3}
+\definecolor{accent}{HTML}{E07A3F}   % orange chaleureux
+\definecolor{ink}{HTML}{25282B}
+\definecolor{muted}{HTML}{6B7278}
+\definecolor{chip}{HTML}{FBEDE4}
+
+\newlength{\sidew}\setlength{\sidew}{6.6cm}
+
+% ---------- Colonne gauche ----------
+\newcommand{\sidesection}[1]{%
+  \vspace{14pt}%
+  {\color{accent}\bfseries\small\MakeUppercase{#1}}\\[-5pt]
+  {\color{sidemuted}\rule{\linewidth}{0.4pt}}\\[3pt]
+}
+\newcommand{\contact}[2]{%
+  \makebox[16pt][l]{\color{accent}#1}\parbox[t]{\dimexpr\linewidth-16pt}{\raggedright #2}\\[5pt]
+}
+\newcommand{\dispo}[2]{%
+  {\color{accent}\faCheck}\hspace{6pt}\textbf{#1}\\[-1pt]
+  \hspace*{16pt}{\color{sidemuted}\footnotesize #2}\\[4pt]
+}
+\newcommand{\point}[1]{{\color{accent}\textbullet}\hspace{6pt}#1\\[3pt]}
+
+% ---------- Colonne droite ----------
+\newcommand{\mainsection}[2]{%
+  \vspace{12pt}%
+  {\color{accent}\large #1}\hspace{8pt}{\color{side}\large\bfseries\MakeUppercase{#2}}\\[-6pt]
+  {\color{accent}\rule{1.2cm}{1.6pt}}\\[4pt]
+}
+% \job{Poste}{Lieu}{Période}
+\newcommand{\job}[3]{%
+  {\color{ink}\bfseries #1}\hfill
+  \ifx&#3&\else{\setlength{\fboxsep}{2pt}\colorbox{chip}{\color{accent}\footnotesize\bfseries\,#3\,}}\fi\\[1pt]
+  {\color{muted}\small\faMapMarker*\hspace{4pt}#2}\par\vspace{1pt}
+}
+\setlist[itemize]{leftmargin=12pt, label={\color{accent}\scriptsize\faCircle}, itemsep=2pt, topsep=0pt, partopsep=0pt, parsep=0pt, before=\small\color{ink}}
+
+\begin{document}
+\color{ink}
+
+% Fond de la colonne gauche
+\begin{tikzpicture}[remember picture, overlay]
+  \fill[side] (current page.north west) rectangle ([xshift=\sidew]current page.south west);
+  \fill[accent] (current page.north west) rectangle ([xshift=\sidew, yshift=-0.25cm]current page.north west);
+\end{tikzpicture}%
+%
+% ================= COLONNE GAUCHE =================
+\begin{minipage}[t]{\sidew}
+\vspace{1.1cm}
+\hspace*{0.75cm}%
+\begin{minipage}[t]{\dimexpr\sidew-1.5cm}
+\color{sidetext}\small
+
+% Photo ronde
+\centering
+\begin{tikzpicture}
+  \begin{scope}
+    \clip (1.85,2.68) circle (1.55cm);
+    \node[anchor=south west, inner sep=0] at (0,0) {\includegraphics[width=3.6cm]{photo.jpg}};
+  \end{scope}
+  \draw[accent, line width=2pt] (1.85,2.68) circle (1.55cm);
+\end{tikzpicture}
+
+\raggedright
+\sidesection{Contact}
+\contact{\faPhone*}{07 70 03 14 86}
+\contact{\faEnvelope}{\href{mailto:benblal.adem@hotmail.com}{benblal.adem@hotmail.com}}
+\contact{\faMapMarker*}{29 rue Professeur Joseph Nicolas\\69008 Lyon}
+
+\sidesection{Disponibilités}
+\dispo{Samedi et dimanche}{Tous les week-ends}
+\dispo{Jour ou nuit}{Horaires flexibles et décalés}
+\dispo{15 h par semaine}{Disponible immédiatement}
+
+\sidesection{Qualités}
+\point{Ponctuel et fiable}
+\point{Souriant, sens du contact}
+\point{Rapide et polyvalent}
+\point{Patient et attentionné}
+\point{Esprit d'équipe}
+\point{Résistant à l'effort}
+
+\sidesection{Langues}
+\textbf{Français}\hfill{\color{sidemuted}Bilingue}\\[3pt]
+\textbf{Arabe}\hfill{\color{sidemuted}Maternelle}\\[3pt]
+\textbf{Anglais}\hfill{\color{sidemuted}Courant}
+
+\end{minipage}
+\end{minipage}%
+%
+% ================= COLONNE DROITE =================
+\hspace{0.9cm}%
+\begin{minipage}[t]{\dimexpr\paperwidth-\sidew-1.8cm}
+\vspace{1.25cm}
+
+{\fontsize{28}{30}\selectfont\color{side}\bfseries Badreddine \color{accent}BENBLAL}\\[6pt]
+{\large\color{muted}Étudiant en Master 1 Informatique à Lyon}\\[4pt]
+{\setlength{\fboxsep}{4pt}\colorbox{side}{\color{white}\small\bfseries\ Recherche un job étudiant le week-end, 15 h par semaine\ }}
+
+\vspace{10pt}
+{\small\color{ink}
+Étudiant sérieux et motivé, j'ai travaillé dans la restauration, le commerce et l'aide à la personne.
+J'ai l'habitude du contact avec les clients, du rythme soutenu et des horaires décalés.
+Je cherche un emploi le week-end, de jour comme de nuit, pour financer mes études.}
+
+% ================= EXPÉRIENCE =================
+\mainsection{\faBriefcase}{Expérience}
+
+\job{Aide à domicile auprès d'une personne âgée}{Accompagnement d'une personne âgée fracturée}{Été 2026}
+\begin{itemize}
+  \item Aide à la toilette et aux gestes du quotidien
+  \item Ménage, préparation des repas
+  \item Présence de nuit et prise des médicaments à heures fixes
+\end{itemize}
+\vspace{9pt}
+
+\job{Vendeur en viennoiserie}{Aux Délices, Tlemcen}{Saison d'été}
+\begin{itemize}
+  \item Accueil et service des clients, conseil sur les produits
+  \item Encaissement, mise en place de la vitrine, hygiène du magasin
+\end{itemize}
+\vspace{9pt}
+
+\job{Caissier et employé de mise en rayon}{Supérette 113, Tlemcen}{}
+\begin{itemize}
+  \item Tenue de la caisse, encaissement (espèces et carte), rendu de monnaie
+  \item Réception de la marchandise, mise en rayon, rotation des produits et dates
+\end{itemize}
+\vspace{9pt}
+
+\job{Serveur, barista, puis gérant}{Café Vis-à-Vis, Tlemcen (entreprise familiale)}{}
+\begin{itemize}
+  \item Service en salle et en terrasse, prise de commandes
+  \item Préparation des cafés et boissons à la machine à expresso
+  \item Comme gérant : organisation de l'équipe, caisse, stocks, commandes fournisseurs, ouverture et fermeture
+\end{itemize}
+\vspace{9pt}
+
+\job{Développeur web et ingénieur en IA, freelance}{Missions à distance pour des clients}{2026}
+\begin{itemize}
+  \item Création de sites web et d'applications mobiles pour des entreprises
+\end{itemize}
+
+% ================= FORMATION =================
+\mainsection{\faGraduationCap}{Formation}
+
+{\bfseries Master 1 Informatique}\hfill{\color{muted}\small 2026 -- en cours}\\
+{\color{muted}\small Université Claude Bernard Lyon 1}\\[5pt]
+{\bfseries Cycle ingénieur en informatique, spécialité IA}\hfill{\color{muted}\small 2022 -- 2026}\\
+{\color{muted}\small École Supérieure en Informatique, Sidi Bel Abbès (Algérie)}\\[5pt]
+{\bfseries Baccalauréat scientifique, mention Très Bien}\hfill{\color{muted}\small 2022}\\
+{\color{muted}\small Tlemcen (Algérie)}
+
+% ================= ATOUTS =================
+\mainsection{\faStar}{Savoir-faire}
+{\small
+\begin{tabular}{@{}p{0.5\linewidth}@{}p{0.5\linewidth}@{}}
+{\color{accent}\faCashRegister}\hspace{6pt}Caisse et encaissement & {\color{accent}\faCoffee}\hspace{6pt}Service et barista \\[3pt]
+{\color{accent}\faBoxes}\hspace{6pt}Mise en rayon et stocks & {\color{accent}\faHandsHelping}\hspace{6pt}Aide à la personne \\[3pt]
+{\color{accent}\faUsers}\hspace{6pt}Gestion d'une petite équipe & {\color{accent}\faLaptop}\hspace{6pt}Outils informatiques \\
+\end{tabular}}
+
+\end{minipage}
+
+\end{document}

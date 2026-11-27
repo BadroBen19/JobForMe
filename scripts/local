@@ -10,4 +10,13 @@ fi
 python_bin=python3
 if [[ -x .venv/bin/python ]]; then python_bin=.venv/bin/python; fi
 if [[ $# -eq 0 ]]; then set -- run; fi
+# Offres exportées par le favori « Importer l'offre » (scripts/bookmarklet.js).
+downloads="$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")"
+shopt -s nullglob
+exports=("$downloads"/offre-*.json)
+if (( ${#exports[@]} )); then
+  mkdir -p inbox
+  mv -n -- "${exports[@]}" inbox/
+  echo "${#exports[@]} offre(s) importée(s) dans inbox/" >&2
+fi
 exec "$python_bin" -m studentjob "$@"

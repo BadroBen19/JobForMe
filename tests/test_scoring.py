@@ -71,3 +71,20 @@ class Screening(unittest.TestCase):
         a=self.score(job(description="Contrat à temps partiel",published=None))
         self.assertLess(a.score,50)
         self.assertIn("Volume hebdomadaire",a.missing)
+
+
+class HoursAndPlaces(unittest.TestCase):
+    def test_weekly_hours_formats(self):
+        for text,hours in [("CDI 15H00/semaine",15),("CDI 15h30 par semaine",15.5),
+                           ("15 heures hebdomadaires",15),("Temps partiel - 14h",14)]:
+            with self.subTest(text=text):
+                self.assertEqual(extract(job(description="Vendeur.",contract=text)).weekly_hours,hours)
+
+    def test_venue_alias_and_home_distance(self):
+        ok,reason,_=area(job(location="Eurexpo Lyon",postal_code=None),settings())
+        self.assertTrue(ok,reason)
+
+    def test_commute_only_missing_when_limited(self):
+        self.assertNotIn("Temps de trajet en transports",assess(job(),settings(),TODAY).missing)
+        self.assertIn("Temps de trajet en transports",
+                      assess(job(),settings(max_commute_minutes=40),TODAY).missing)

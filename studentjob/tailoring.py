@@ -154,7 +154,9 @@ def requirements(job, profile):
     if job.qualifications:
         stated.insert(0,job.qualifications)
     evidence = norm(
-        " ".join(f.text for f in facts(profile)) + " " + " ".join(e.degree for e in profile.education)
+        " ".join(f.text for f in facts(profile))
+        + " " + " ".join(e.degree for e in profile.education)
+        + " " + " ".join(profile.certifications)
     )
     return [x[:350] for x in dict.fromkeys(stated) if norm(x) not in evidence]
 

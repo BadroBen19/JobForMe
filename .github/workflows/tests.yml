@@ -1,0 +1,23 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends texlive-xetex fonts-noto-core fonts-dejavu-core poppler-utils > /dev/null
+          python -m pip install --quiet ".[scrape]"
+      # Includes the full pipeline tests that compile a real PDF (skipped without TeX).
+      - run: python -m unittest -v

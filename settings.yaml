@@ -1,15 +1,19 @@
 threshold: 75
 radius_km: 18
 include_nearby: false
-# Centre de Lyon. Les coordonnées d'un lieu, si présentes, priment sur la commune.
-centre: [45.7578, 4.8320]
-cities: [Lyon, Villeurbanne, Bron, Vénissieux, Saint-Priest, Caluire-et-Cuire, Oullins-Pierre-Bénite, Oullins, Pierre-Bénite, Vaulx-en-Velin]
+# Domicile : Mermoz-Pinel, Lyon 8e (69008). Les distances et les points « lieu » sont
+# calculés depuis ce point. Les coordonnées d'une offre, si présentes, priment sur la commune.
+centre: [45.7307, 4.8869]
+cities: [Lyon, Villeurbanne, Bron, Vénissieux, Saint-Priest, Chassieu, Saint-Fons, Caluire-et-Cuire, Oullins-Pierre-Bénite, Oullins, Pierre-Bénite, Vaulx-en-Velin]
 max_commute_minutes: null
 max_applications_per_run: 8
 max_source_pages: 2
 max_run_minutes: 15
 cover_letters: true
 telegram: false
+# Liste Telegram des offres plausibles qu'on ne peut pas préparer automatiquement.
+digest: true
+digest_max: 15
 ai:
   provider: none
   model: null
@@ -23,11 +27,19 @@ feeds:
   - {name: legami, company: Legami France, format: teamtailor, url: 'https://legamifrance-1747143308.teamtailor.com/jobs.rss'}
   - {name: yse, company: Ysé, format: teamtailor, url: 'https://yseparis.teamtailor.com/jobs.rss'}
   - {name: carrefour-franchise-nd, company: Carrefour Franchise ND, format: teamtailor, url: 'https://ndcarriere.teamtailor.com/jobs.rss'}
-  - {name: metropole, company: Métropole de Lyon, format: summary, url: 'https://www.grandlyon.com/offres-emploi.xml'}
-  - {name: departement, company: Département du Rhône, format: talentsoft, url: 'https://recrutement.rhone.fr/handlers/offerRss.ashx?LCID=1036'}
-  - {name: territorial, format: territorial, url: 'https://www.emploi-territorial.fr/rss?search-dept=069'}
+  # Fonction publique : postes en semaine/temps complet, sans lieu exploitable. Le flux
+  # territorial ignore le filtre de département (100 dernières offres de toute la France).
+  - {name: metropole, company: Métropole de Lyon, format: summary, url: 'https://www.grandlyon.com/offres-emploi.xml', enabled: false}
+  - {name: departement, company: Département du Rhône, format: talentsoft, url: 'https://recrutement.rhone.fr/handlers/offerRss.ashx?LCID=1036', enabled: false}
+  - {name: territorial, format: territorial, url: 'https://www.emploi-territorial.fr/rss?search-dept=069', enabled: false}
   - {name: leroy-merlin, company: Leroy Merlin France, format: teamtailor, url: 'https://recrutement.leroymerlin.fr/jobs.rss', enabled: false}
-# Activate with the permissions and credentials documented in docs/sources.md.
 flatchr: [auxmerveilleuxdefredfrance, lsnegotium, epicureinvestissement, armandthiery]
-apis: []
-queries: ["", "job étudiant", "CDI étudiant", "contrat étudiant", "week-end", "samedi dimanche", "temps partiel", "15h semaine", "14h semaine", "10h semaine", "équipier polyvalent", "employé commercial", "employé libre-service", "hôte de caisse", "caissier", "vendeur", "préparateur de commandes", "préparateur drive", "serveur", "plongeur", "inventoriste", "mise en rayon", "agent d'accueil", "débutant accepté", "sans expérience"]
+# Chaque API est ignorée tant que ses clés ne sont pas fournies (voir docs/sources.md).
+apis: [france-travail, jooble, adzuna]
+# Pages de résultats Indeed / HelloWork lues avec Scrapling (pip install ".[scrape]").
+# Usage personnel, faible volume : quelques pages par recherche, une requête toutes les 5-7 s.
+scrapers: [indeed, hellowork]
+scrape_queries: ["étudiant", "week-end", "samedi dimanche", "job étudiant"]
+# Nombre maximal d'annonces ouvertes par site et par exécution (les offres déjà connues ne sont pas rouvertes).
+scrape_details_per_run: 20
+queries: ["", "job étudiant", "CDI étudiant", "contrat étudiant", "week-end", "samedi dimanche", "temps partiel", "15h semaine", "14h semaine", "10h semaine", "équipier polyvalent", "employé commercial", "employé libre-service", "hôte de caisse", "caissier", "vendeur", "préparateur de commandes", "préparateur drive", "serveur", "plongeur", "inventoriste", "mise en rayon", "agent d'accueil", "débutant accepté", "sans expérience", "étudiant week-end", "extra week-end", "hôte événementiel", "employé de restauration rapide"]

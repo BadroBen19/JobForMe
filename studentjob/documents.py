@@ -31,9 +31,11 @@ AVAILABILITY = "Disponible exclusivement le samedi et le dimanche, environ 15 h 
 
 
 def escape(text):
-    return "".join(
+    value = "".join(
         ESCAPES.get(c, c) for c in " ".join(text.split()) if unicodedata.category(c)[0] != "C"
     )
+    # Keep a number with its unit on one line ("15 h", "12 €", "10 heures").
+    return re.sub(r"(\d) (?=h\b|heures?\b|€|ans?\b|km\b|min\b)", r"\1~", value)
 
 
 def sentence(duty):
@@ -42,6 +44,12 @@ def sentence(duty):
     if lead == "Accueil et service des clients":
         return "J’ai accueilli et servi les clients."
     verbs = {
+        "Création d'une ": "créé une ",
+        "Création d'un ": "créé un ",
+        "Création du ": "créé le ",
+        "Préparation de ": "préparé des ",
+        "Maintenance du ": "assuré la maintenance du ",
+        "Assistance informatique aux ": "apporté une assistance informatique aux ",
         "Tenue de ": "tenu ",
         "Réception de ": "réceptionné ",
         "Préparation des ": "préparé les ",
@@ -57,6 +65,8 @@ def sentence(duty):
         "Encaissement": "J’ai assuré les encaissements.",
         "Ménage": "J’ai effectué le ménage.",
         "Présence de nuit et prise des médicaments à heures fixes": "J’ai assuré une présence de nuit.",
+        "Installation et configuration réseau (adresses IP) des caméras de surveillance":
+            "J’ai installé les caméras de surveillance et configuré leurs adresses IP.",
     }.get(lead, "Parmi mes missions figurait celle-ci : " + lead + ".")
 
 
@@ -79,40 +89,51 @@ def content(profile, job, ranked):
     chunks = []
     expected = []
 
-    def line(value, fmt=r"{}\par"):
-        chunks.append(fmt.replace("@", escape(value)) if "@" in fmt else escape(value) + r"\par")
-        expected.append(value)
+    def put(tex, *texts):
+        # `expected` lists the visible strings in reading order; the PDF text is checked against it.
+        chunks.append(tex)
+        expected.extend(t for t in texts if t)
 
     def section(title):
-        line(title, r"\cvsection{@}")
+        put(r"\cvsection{" + escape(title) + "}", title)
 
-    line(profile.name, r"{\fontsize{24}{28}\selectfont\bfseries @}\par")
-    line(heading, r"\vspace{2pt}{\large\color{accent} @}\par")
-    line(
-        profile.address + "  •  " + profile.phone + "  •  " + profile.email,
-        r"\vspace{4pt}{\small @}\par",
+    put(r"{\fontsize{25}{29}\selectfont\bfseries\color{side}" + escape(profile.name) + r"}\par", profile.name)
+    put(r"\vspace{3pt}{\large\color{accent}" + escape(heading) + r"}\par", heading)
+    contact = [profile.address, profile.phone, profile.email]
+    put(
+        r"\vspace{5pt}{\small\color{muted}"
+        + r"\enspace{\color{hair}|}\enspace ".join(escape(c) for c in contact)
+        + r"}\par\vspace{6pt}{\color{side}\rule{\linewidth}{0.8pt}}\par",
+        *contact,
     )
-    chunks.append(r"\vspace{3pt}{\color{accent}\rule{\linewidth}{0.6pt}}")
     section("Profil")
-    line(summary)
+    put(escape(summary) + r"\par", summary)
     section("Compétences")
-    line(" · ".join(skills[:4] if job else skills))
-    line(" · ".join(qualities[:3]), r"{\small @}\par")
+    known = " · ".join(skills[:5] if job else skills)
+    put(r"\cvlabel{Savoir-faire}{" + escape(known) + "}", "Savoir-faire", known)
+    traits = " · ".join(qualities[:4])
+    if traits:
+        put(r"\cvlabel{Savoir-être}{" + escape(traits) + "}", "Savoir-être", traits)
+    languages = " · ".join(k + " (" + v.lower() + ")" for k, v in profile.languages)
+    put(r"\cvlabel{Langues}{" + escape(languages) + "}", "Langues", languages)
+    if profile.certifications:
+        permits = " · ".join(profile.certifications)
+        put(r"\cvlabel{Permis}{" + escape(permits) + "}", "Permis", permits)
     section("Expérience professionnelle")
     for index, i in enumerate(order):
         e = profile.experience[i]
-        line(e.role + (f" — {e.period}" if e.period else ""), r"\cvrole{@}")
-        line(e.organization, r"{\small @}\par")
+        put(r"\cvrole{" + escape(e.role) + "}", e.role)
+        put(r"\cvorg{" + escape(e.organization) + "}{" + escape(e.period) + "}", e.organization, e.period)
         group = [f for f in ranked if f.role == i]
-        for fact in group[: (2 if index < 2 else 1)] if job else group:
-            line(reword(fact.text), r"{\small @}\par")
+        for fact in group[: (2 if index < 2 else 1) if job else 2]:
+            text = reword(fact.text)
+            put(r"\cvitem{" + escape(text) + "}", text)
             used.append(fact.id)
     section("Formation")
     for e in profile.education:
-        line(e.degree + " — " + e.period, r"\cvrole{@}")
-        line(e.school, r"{\small @}\par")
-    section("Langues")
-    line(" · ".join(k + " (" + v.lower() + ")" for k, v in profile.languages))
+        put(r"\cvrole{" + escape(e.degree) + "}", e.degree)
+        put(r"\cvorg{" + escape(e.school) + "}{" + escape(e.period) + "}", e.school, e.period)
+
     return TEMPLATE.read_text().replace("@@BODY@@", "\n".join(chunks)), expected, used, skills
 
 
@@ -163,7 +184,7 @@ def compile_pdf(tex, expected):
 
         def normalized(s):
             return (
-                "".join(unicodedata.normalize("NFKC", s).split())
+                "".join(unicodedata.normalize("NFKC", s).casefold().split())
                 .replace("’", "'")
                 .replace("–", "-")
                 .replace("—", "-")
