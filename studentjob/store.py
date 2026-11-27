@@ -153,6 +153,21 @@ class Store:
             )
         }
 
+    def prune(self, days=30):
+        cutoff = datetime.fromtimestamp(datetime.now(UTC).timestamp() - days * 86400, UTC).isoformat()
+        stale = [
+            r[0]
+            for r in self.db.execute(
+                """SELECT j.id FROM jobs j WHERE j.delivery <> 'sent' AND j.stage <> 'prepared'
+                AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.id = j.id AND l.seen >= ?)""",
+                (cutoff,),
+            )
+        ]
+        with self.db:
+            for table, column in (("notified", "id"), ("listings", "id"), ("events", "job"), ("jobs", "id")):
+                self.db.executemany(f"DELETE FROM {table} WHERE {column}=?", [(k,) for k in stale])
+        return len(stale)
+
     def notified(self):
         return {r[0] for r in self.db.execute("SELECT id FROM notified")}
 

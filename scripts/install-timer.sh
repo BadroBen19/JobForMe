@@ -15,7 +15,8 @@ fi
 mkdir -p "$dest"
 cp scripts/systemd/jobforme.service scripts/systemd/jobforme.timer "$dest/"
 systemctl --user daemon-reload
-systemctl --user enable --now jobforme.timer
+systemctl --user enable jobforme.timer
+systemctl --user restart jobforme.timer  # apply a changed schedule
 # Run even when nobody is logged in (e.g. after an automatic reboot).
 loginctl enable-linger "$USER" 2>/dev/null || echo "(linger non activé : le minuteur tournera dès l'ouverture de session)"
 systemctl --user list-timers jobforme.timer --no-pager

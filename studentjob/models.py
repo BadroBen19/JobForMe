@@ -59,6 +59,8 @@ class Settings(Model):
         default_factory=lambda: ["étudiant", "week-end", "samedi dimanche"], min_length=1
     )
     scrape_details_per_run: int = Field(20, ge=0, le=100)
+    # Keywords searched per run (0 = all). With a run every 30 min, 1 refreshes each keyword every 2 h.
+    scrape_queries_per_run: int = Field(0, ge=0)
     queries: list[str] = Field(default_factory=lambda: [""], min_length=1)
 
     @model_validator(mode="after")

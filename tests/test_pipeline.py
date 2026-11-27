@@ -1,4 +1,3 @@
-import asyncio
 import json
 import os
 import shutil
@@ -164,3 +163,19 @@ class FullPipeline(unittest.IsolatedAsyncioTestCase):
         transport=httpx.MockTransport(lambda r:httpx.Response(200,json={"choices":[{"message":{"content":'{"ids":["e0d0"]}'}}]}))
         res=await run(self.root,cfg,self.p,self.store,lambda:None,True,transport)
         self.assertEqual((res["deferred"],res["prepared"]),(0,1))
+
+
+class Pruning(unittest.TestCase):
+    def test_old_unsent_offers_are_removed(self):
+        from datetime import UTC,datetime,timedelta
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(Path(temp))
+            self.addCleanup(store.db.close)
+            old=store.put(job(external_id="old",url="https://example.invalid/old"))
+            sent=store.put(job(external_id="sent",url="https://example.invalid/sent",title="Autre"))
+            fresh=store.put(job(external_id="new",url="https://example.invalid/new",title="Encore"))
+            past=(datetime.now(UTC)-timedelta(days=40)).isoformat()
+            store.db.execute("UPDATE listings SET seen=? WHERE id IN (?,?)",(past,old,sent))
+            store.update(sent,delivery="sent")
+            self.assertEqual(store.prune(30),1)
+            self.assertEqual({r[0] for r in store.db.execute("SELECT id FROM jobs")},{sent,fresh})

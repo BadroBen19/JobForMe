@@ -35,11 +35,14 @@ feeds:
   - {name: leroy-merlin, company: Leroy Merlin France, format: teamtailor, url: 'https://recrutement.leroymerlin.fr/jobs.rss', enabled: false}
 flatchr: [auxmerveilleuxdefredfrance, lsnegotium, epicureinvestissement, armandthiery]
 # Chaque API est ignorée tant que ses clés ne sont pas fournies (voir docs/sources.md).
-apis: [france-travail, jooble, adzuna]
+# France Travail : l'API « Offres d'emploi » demande désormais une demande d'accès officielle.
+apis: [jooble, adzuna]
 # Pages de résultats Indeed / HelloWork lues avec Scrapling (pip install ".[scrape]").
 # Usage personnel, faible volume : quelques pages par recherche, une requête toutes les 5-7 s.
 scrapers: [indeed, hellowork, jobtoday, studentjob]
 scrape_queries: ["étudiant", "week-end", "samedi dimanche", "job étudiant"]
+# Passage toutes les 30 min : un mot-clé par passage, chacun est donc relancé toutes les 2 h.
+scrape_queries_per_run: 1
 # Nombre maximal d'annonces ouvertes par site et par exécution (les offres déjà connues ne sont pas rouvertes).
-scrape_details_per_run: 20
+scrape_details_per_run: 10
 queries: ["", "job étudiant", "CDI étudiant", "contrat étudiant", "week-end", "samedi dimanche", "temps partiel", "15h semaine", "14h semaine", "10h semaine", "équipier polyvalent", "employé commercial", "employé libre-service", "hôte de caisse", "caissier", "vendeur", "préparateur de commandes", "préparateur drive", "serveur", "plongeur", "inventoriste", "mise en rayon", "agent d'accueil", "débutant accepté", "sans expérience", "étudiant week-end", "extra week-end", "hôte événementiel", "employé de restauration rapide"]

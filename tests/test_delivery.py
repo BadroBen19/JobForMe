@@ -1,5 +1,4 @@
 """Synthetic Telegram traffic only."""
-import json
 import os
 import tempfile
 import unittest

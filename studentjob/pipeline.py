@@ -39,6 +39,7 @@ def log(event, **fields):
 async def run(root, cfg, profile, store, checkpoint, offline=False, transport=None):
     current = datetime.now(PARIS)
     today = current.date()
+    store.prune()
     sources = (
         []
         if offline

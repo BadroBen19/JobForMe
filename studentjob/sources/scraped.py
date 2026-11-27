@@ -60,6 +60,16 @@ def posting(page, source, url, external_id, contract=None):
     raise SourceError("blocked")
 
 
+def rotation(cfg, now=None):
+    """Keywords for this run. Frequent runs take turns through the list instead of repeating
+    every search, so each site sees a few requests per run while every keyword stays fresh."""
+    queries = cfg.scrape_queries
+    n = min(cfg.scrape_queries_per_run or len(queries), len(queries))
+    slot = int((now if now is not None else datetime.now(UTC).timestamp()) // 1800)
+    start = (slot * n) % len(queries)
+    return [queries[(start + i) % len(queries)] for i in range(n)]
+
+
 def full_time(job):
     return bool(re.search(r"\b(?:temps plein|temps complet|full time|stage|alternance)\b", norm(job.contract)))
 
@@ -125,8 +135,9 @@ class Scraper:
                 except (ValueError, KeyError, TypeError):
                     batch.invalid += 1
                 opened += 1
-            if self.keep(job, cfg):
-                batch.jobs.append(job)
+            # Stored even if the full ad turns out to be out of area: scoring rejects it, and it
+            # is refreshed from the store next time instead of being reopened every run.
+            batch.jobs.append(job)
         return batch
 
 
@@ -138,7 +149,7 @@ class Indeed(Scraper):
         batch = Batch()
         cards = {}
         radius = min((0, 5, 10, 15, 25, 35, 50), key=lambda r: abs(r - cfg.radius_km))
-        for q in cfg.scrape_queries:
+        for q in rotation(cfg):
             for page in range(cfg.max_source_pages):
                 res = await self.get(
                     self.base + "/jobs",
@@ -215,7 +226,7 @@ class HelloWork(Scraper):
     async def collect(self, net, cfg):
         batch = Batch()
         cards = {}
-        for q in cfg.scrape_queries:
+        for q in rotation(cfg):
             for page in range(1, cfg.max_source_pages + 1):
                 res = await self.get(
                     self.base + "/fr-fr/emploi/recherche.html",

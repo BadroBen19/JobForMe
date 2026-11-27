@@ -2,8 +2,9 @@
 
 Trouve des jobs étudiants **exclusivement le week-end (10–16 h/semaine)** autour de Mermoz-Pinel (Lyon 8e),
 prépare pour chaque offre compatible un CV d'une page adapté, une lettre de motivation et un message de
-candidature, et envoie le tout sur Telegram. Tourne seul sur le PC : 2 min après chaque démarrage, puis à
-7 h, 10 h, 13 h, 16 h, 19 h et 22 h (un créneau manqué pendant la veille est rattrapé au réveil).
+candidature, et envoie le tout sur Telegram. Tourne seul sur le PC : 2 min après chaque démarrage, puis
+toutes les 30 minutes, jour et nuit (un créneau manqué pendant la veille est rattrapé au réveil). Indeed et
+HelloWork : un mot-clé par passage, chacun relancé toutes les 2 h.
 
 ## Comment ça marche
 

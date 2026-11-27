@@ -3,13 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from datetime import UTC,datetime
 
 import httpx
 from studentjob.models import Feed
 from studentjob.network import Network,Robots,Skipped,SourceError
 from studentjob.sources.feeds import FeedSource
-from studentjob.sources.structured import from_schema
 from studentjob.sources.boards import Adzuna,FranceTravail,Jooble,Inbox
 from tests.common import settings
 

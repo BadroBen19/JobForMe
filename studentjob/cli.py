@@ -133,7 +133,7 @@ def main(argv=None):
         return 0
     except BlockingIOError:
         print(json.dumps({"event": "already_running", "lock": "state/agent.lock"}), file=sys.stderr)
-        return 1
+        return 75  # EX_TEMPFAIL: another run holds the lock; try again later
     except Exception as exc:
         # Never print HTTP URLs, tokens, validation inputs or CV text in runner logs.
         print(json.dumps({"event": "command_failed", "error": type(exc).__name__}), file=sys.stderr)

@@ -189,3 +189,12 @@ class StudentJobTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(requested, ["lyon", "111-vendeur-week-end-lyon"])
         j, = batch.jobs
         self.assertEqual((j.external_id, j.postal_code, j.full_description), ("111", "69002", True))
+
+
+class Rotation(unittest.TestCase):
+    def test_each_keyword_comes_back_every_two_hours(self):
+        from studentjob.sources.scraped import rotation
+        cfg = settings(scrape_queries=["a", "b", "c", "d"], scrape_queries_per_run=1)
+        runs = [rotation(cfg, now=i * 1800) for i in range(8)]
+        self.assertEqual(runs, [["a"], ["b"], ["c"], ["d"], ["a"], ["b"], ["c"], ["d"]])
+        self.assertEqual(rotation(settings(scrape_queries=["a", "b"], scrape_queries_per_run=0), now=0), ["a", "b"])
