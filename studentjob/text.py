@@ -38,7 +38,9 @@ def clean(s):
 
 def norm(value):
     text = unicodedata.normalize("NFKD", value or "").casefold().replace("œ", "oe")
-    return " ".join(re.findall(r"[a-z0-9]+", "".join(c for c in text if not unicodedata.combining(c))))
+    return " ".join(
+        re.findall(r"[a-z0-9]+", "".join(c for c in text if not unicodedata.combining(c)))
+    )
 
 
 def digest(value):

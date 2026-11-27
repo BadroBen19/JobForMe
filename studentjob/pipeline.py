@@ -1,116 +1,139 @@
 import asyncio
 import json
 import logging
-from datetime import datetime,timedelta
-from pathlib import Path
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import httpx
 
-from .ai import Deferred,EvidenceProvider
-from .backup import BackupError
+from .ai import Deferred, EvidenceProvider
 from .documents import DocumentError, build_packet
-from .models import Job
-from .network import AGENT,Network,SourceError
-from .scoring import assess,extract
-from .sources.boards import Adzuna,FranceTravail,Inbox,Jooble
+from .network import AGENT, Network, SourceError
+from .scoring import assess, extract
+from .sources.boards import Adzuna, FranceTravail, Inbox, Jooble
 from .sources.feeds import FeedSource
 from .tailoring import rank
 from .telegram import Telegram
-from .text import digest,norm
+from .text import digest, norm
 
-LOG=logging.getLogger("studentjob")
-API={"adzuna":Adzuna,"jooble":Jooble,"france-travail":FranceTravail}
-PARIS=ZoneInfo("Europe/Paris")
-
-
-def log(event,**fields):
-    LOG.info(json.dumps({"event":event,**fields},ensure_ascii=False))
+LOG = logging.getLogger("studentjob")
+API = {"adzuna": Adzuna, "jooble": Jooble, "france-travail": FranceTravail}
+PARIS = ZoneInfo("Europe/Paris")
 
 
-async def run(root,cfg,profile,store,checkpoint,offline=False,transport=None):
-    current=datetime.now(PARIS)
-    today=current.date()
-    sources=[] if offline else [FeedSource(f) for f in cfg.feeds if f.enabled]+[API[n]() for n in cfg.apis]
-    sources.append(Inbox(root/"inbox"))
-    summary={"sources":{},"prepared":0,"sent":0,"deferred":0}
-    async with httpx.AsyncClient(timeout=20,headers={"User-Agent":AGENT+"/1.0"},transport=transport,follow_redirects=False) as client:
-        net=Network(client)
+def log(event, **fields):
+    LOG.info(json.dumps({"event": event, **fields}, ensure_ascii=False))
+
+
+async def run(root, cfg, profile, store, checkpoint, offline=False, transport=None):
+    current = datetime.now(PARIS)
+    today = current.date()
+    sources = (
+        []
+        if offline
+        else [FeedSource(f) for f in cfg.feeds if f.enabled] + [API[n]() for n in cfg.apis]
+    )
+    sources.append(Inbox(root / "inbox"))
+    summary = {"sources": {}, "prepared": 0, "sent": 0, "deferred": 0}
+    async with httpx.AsyncClient(
+        timeout=20,
+        headers={"User-Agent": AGENT + "/1.0"},
+        transport=transport,
+        follow_redirects=False,
+    ) as client:
+        net = Network(client)
+
         async def collect(source):
             try:
-                batch=await source.collect(net,cfg)
+                batch = await source.collect(net, cfg)
             except Exception as exc:
-                reason=str(exc) if isinstance(exc,SourceError) else type(exc).__name__
-                return source,None,reason
-            return source,batch,None
+                reason = str(exc) if isinstance(exc, SourceError) else type(exc).__name__
+                return source, None, reason
+            return source, batch, None
+
         for task in asyncio.as_completed([collect(s) for s in sources]):
-            source,batch,err=await task
+            source, batch, err = await task
             if err:
-                summary["sources"][source.name]={"error":err}
-                log("source_failed",source=source.name,reason=err)
+                summary["sources"][source.name] = {"error": err}
+                log("source_failed", source=source.name, reason=err)
                 continue
-            keys=set()
+            keys = set()
             for j in batch.jobs:
                 store.put(extract(j))
                 keys.add(j.external_id)
             if batch.complete:
-                store.reconcile(source.name,keys)
-            summary["sources"][source.name]={"collected":len(keys),"invalid":batch.invalid}
-            log("collected",source=source.name,**summary["sources"][source.name])
+                store.reconcile(source.name, keys)
+            summary["sources"][source.name] = {"collected": len(keys), "invalid": batch.invalid}
+            log("collected", source=source.name, **summary["sources"][source.name])
         checkpoint()
-        ai=EvidenceProvider(client,cfg.ai,store,checkpoint)
-        sender=Telegram(client) if cfg.telegram else None
-        candidates=[]
-        for row,job in store.entries(today):
-            a=assess(job,cfg,today)
-            if row["assessment"]!=a.model_dump_json():
-                store.update(row["id"],assessment=a.model_dump_json())
-            stage="rejected" if a.rejections else "review"
+        ai = EvidenceProvider(client, cfg.ai, store, checkpoint)
+        sender = Telegram(client) if cfg.telegram else None
+        candidates = []
+        for row, job in store.entries(today):
+            a = assess(job, cfg, today)
+            if row["assessment"] != a.model_dump_json():
+                store.update(row["id"], assessment=a.model_dump_json())
+            stage = "rejected" if a.rejections else "review"
             if a.selected:
                 # Rolling feeds and failed sources can leave old records. Only use a
                 # recent observation, explicit expiry alone does not establish liveness.
-                if (current-job.collected).total_seconds()>36*3600:
-                    stage="needs_recheck"
+                if (current - job.collected).total_seconds() > 36 * 3600:
+                    stage = "needs_recheck"
                 else:
-                    candidates.append((row,job,a))
+                    candidates.append((row, job, a))
                     continue
-            if row["stage"]!=stage:
-                store.update(row["id"],stage=stage)
-        for row,job,a in sorted(candidates,key=lambda x:(x[0]["stage"]=="deferred",-x[2].score)):
-            key=row["id"]
-            if row["delivery"]=="sent":
+            if row["stage"] != stage:
+                store.update(row["id"], stage=stage)
+        for row, job, a in sorted(
+            candidates, key=lambda x: (x[0]["stage"] == "deferred", -x[2].score)
+        ):
+            key = row["id"]
+            if row["delivery"] == "sent":
                 continue
-            material=job.model_dump(mode="json",exclude={"collected"})
-            revision=digest(json.dumps([material,profile.master_sha256,cfg.ai.model_dump(),cfg.cover_letters,"template-v1"],sort_keys=True))[:12]
-            folder=root/"applications"/row["folder"] if row["folder"] else None
-            if not folder or row["revision"]!=revision or not folder.is_dir():
-                if summary["prepared"]+summary["deferred"]>=cfg.max_applications_per_run:
+            material = job.model_dump(mode="json", exclude={"collected"})
+            revision = digest(
+                json.dumps(
+                    [
+                        material,
+                        profile.master_sha256,
+                        cfg.ai.model_dump(),
+                        cfg.cover_letters,
+                        "template-v1",
+                    ],
+                    sort_keys=True,
+                )
+            )[:12]
+            folder = root / "applications" / row["folder"] if row["folder"] else None
+            if not folder or row["revision"] != revision or not folder.is_dir():
+                if summary["prepared"] + summary["deferred"] >= cfg.max_applications_per_run:
                     continue
                 try:
-                    ranked=await ai.order(job,profile,rank(job,profile))
-                    slug="-".join(norm((job.company or "")+" "+job.title).split())[:70] or "offre"
-                    folder=root/"applications"/f"{slug}_{key}_{revision}"
+                    ranked = await ai.order(job, profile, rank(job, profile))
+                    slug = (
+                        "-".join(norm((job.company or "") + " " + job.title).split())[:70] or "offre"
+                    )
+                    folder = root / "applications" / f"{slug}_{key}_{revision}"
                     if not folder.exists():
-                        build_packet(folder,profile,job,a,ranked,cfg.cover_letters)
-                    store.update(key,folder=folder.name,revision=revision,stage="prepared")
-                    summary["prepared"]+=1
-                except (DocumentError,Deferred) as exc:
-                    store.update(key,stage="deferred")
-                    log("deferred",job=key,reason=str(exc))
-                    summary["deferred"]+=1
+                        build_packet(folder, profile, job, a, ranked, cfg.cover_letters)
+                    store.update(key, folder=folder.name, revision=revision, stage="prepared")
+                    summary["prepared"] += 1
+                except (DocumentError, Deferred) as exc:
+                    store.update(key, stage="deferred")
+                    log("deferred", job=key, reason=str(exc))
+                    summary["deferred"] += 1
                     continue
-            if sender and row["delivery"] in ("pending","retry_later"):
+            if sender and row["delivery"] in ("pending", "retry_later"):
                 # Persist before sending. A timeout/crash is ambiguous and must never
                 # replay automatically, even on a different runner.
-                store.update(key,delivery="in_flight")
+                store.update(key, delivery="in_flight")
                 checkpoint()
-                outcome=await sender.send(job,a,folder)
-                store.update(key,delivery=outcome)
+                outcome = await sender.send(job, a, folder)
+                store.update(key, delivery=outcome)
                 checkpoint()
-                summary["sent"]+=int(outcome=="sent")
-                if outcome=="retry_later":
-                    sender=None
+                summary["sent"] += int(outcome == "sent")
+                if outcome == "retry_later":
+                    sender = None
         checkpoint()
-    summary["stages"]=store.stats()
-    log("run_finished",**summary)
+    summary["stages"] = store.stats()
+    log("run_finished", **summary)
     return summary

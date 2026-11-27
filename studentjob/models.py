@@ -89,7 +89,7 @@ class Job(Model):
 
     @field_validator("collected")
     @classmethod
-    def aware_time(cls,value):
+    def aware_time(cls, value):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("Collection timestamp requires timezone")
         return value
@@ -98,7 +98,13 @@ class Job(Model):
     @classmethod
     def web_link(cls, value):
         u = urlsplit(value)
-        if u.scheme not in ("https", "http") or not u.hostname or u.username or u.password or any(c.isspace() for c in value):
+        if (
+            u.scheme not in ("https", "http")
+            or not u.hostname
+            or u.username
+            or u.password
+            or any(c.isspace() for c in value)
+        ):
             raise ValueError("Invalid application URL")
         return value
 
