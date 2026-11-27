@@ -47,12 +47,16 @@ class Settings(Model):
     telegram: bool = False
     ai: AISettings = Field(default_factory=AISettings)
     feeds: list[Feed] = []
+    flatchr: list[str] = []
     apis: list[Literal["adzuna", "jooble", "france-travail"]] = []
     queries: list[str] = Field(default_factory=lambda: [""], min_length=1)
 
     @model_validator(mode="after")
     def unique_sources(self):
-        names = [f.name for f in self.feeds] + self.apis + ["inbox"]
+        import re
+        if any(not re.fullmatch(r"[a-z0-9-]+", slug) for slug in self.flatchr):
+            raise ValueError("Invalid tenant slug")
+        names = [f.name for f in self.feeds] + self.apis + ["flatchr-"+s for s in self.flatchr] + ["inbox"]
         if len(names) != len(set(names)):
             raise ValueError("Duplicate source name")
         return self

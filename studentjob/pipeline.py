@@ -11,6 +11,7 @@ from .documents import DocumentError, build_packet
 from .network import AGENT, Network, SourceError
 from .scoring import assess, extract
 from .sources.boards import Adzuna, FranceTravail, Inbox, Jooble
+from .sources.flatchr import Flatchr
 from .sources.feeds import FeedSource
 from .tailoring import rank
 from .telegram import Telegram
@@ -33,8 +34,10 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
         if offline
         else [FeedSource(f) for f in cfg.feeds if f.enabled] + [API[n]() for n in cfg.apis]
     )
+    if not offline:
+        sources.extend(Flatchr(s) for s in cfg.flatchr)
     sources.append(Inbox(root / "inbox"))
-    summary = {"sources": {}, "prepared": 0, "sent": 0, "deferred": 0}
+    summary = {"sources": {}, "prepared": 0, "sent": 0, "deferred": 0, "delivery_errors": 0}
     async with httpx.AsyncClient(
         timeout=20,
         headers={"User-Agent": AGENT + "/1.0"},
@@ -62,7 +65,7 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                 store.put(extract(j))
                 keys.add(j.external_id)
             if batch.complete:
-                store.reconcile(source.name, keys)
+                store.reconcile(source.name, batch.inventory)
             summary["sources"][source.name] = {"collected": len(keys), "invalid": batch.invalid}
             log("collected", source=source.name, **summary["sources"][source.name])
         checkpoint()
@@ -96,9 +99,9 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                     [
                         material,
                         profile.master_sha256,
-                        cfg.ai.model_dump(),
+                        cfg.ai.provider, cfg.ai.model,
                         cfg.cover_letters,
-                        "template-v1",
+                        "template-v2",
                     ],
                     sort_keys=True,
                 )
@@ -112,9 +115,8 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                     slug = (
                         "-".join(norm((job.company or "") + " " + job.title).split())[:70] or "offre"
                     )
-                    folder = root / "applications" / f"{slug}_{key}_{revision}"
-                    if not folder.exists():
-                        build_packet(folder, profile, job, a, ranked, cfg.cover_letters)
+                    folder = folder or root / "applications" / f"{slug}_{key}"
+                    await asyncio.to_thread(build_packet,folder,profile,job,a,ranked,cfg.cover_letters,revision)
                     store.update(key, folder=folder.name, revision=revision, stage="prepared")
                     summary["prepared"] += 1
                 except (DocumentError, Deferred) as exc:
@@ -131,6 +133,9 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                 store.update(key, delivery=outcome)
                 checkpoint()
                 summary["sent"] += int(outcome == "sent")
+                if outcome != "sent":
+                    summary["delivery_errors"] += 1
+                    log("delivery_requires_attention",job=key,outcome=outcome)
                 if outcome == "retry_later":
                     sender = None
         checkpoint()

@@ -1,12 +1,13 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unicodedata
 from pathlib import Path
 
-from .tailoring import concepts, facts, requirements, reword
+from .tailoring import concepts, facts, relevance, requirements, reword
 
 
 class DocumentError(Exception):
@@ -59,18 +60,22 @@ def sentence(duty):
     }.get(lead, "Parmi mes missions figurait celle-ci : " + lead + ".")
 
 
+def availability(job):
+    if job and job.weekly_hours is not None and 10 <= job.weekly_hours <= 16:
+        return f"Disponible le samedi et le dimanche pour les {job.weekly_hours:g} heures hebdomadaires proposées."
+    return AVAILABILITY
+
+
 def content(profile, job, ranked):
-    needs = concepts(job.description + " " + job.title) if job else set()
-    skills = sorted(profile.skills, key=lambda s: len(concepts(s) & needs), reverse=True)
-    qualities = sorted(profile.qualities, key=lambda s: len(concepts(s) & needs), reverse=True)
+    skills = sorted(profile.skills, key=lambda s: relevance(s,job) if job else 0, reverse=True)
+    qualities = sorted(profile.qualities, key=lambda s: relevance(s,job) if job else 0, reverse=True)
     used = []
     order = list(dict.fromkeys(f.role for f in ranked))
     heading = f"Candidature au poste de {job.title}" if job else "Emploi étudiant le week-end"
-    summary = (
-        sentence(ranked[0].text) + " " + AVAILABILITY
-        if job
-        else f"Étudiant en {profile.education[0].degree} à Lyon. " + AVAILABILITY
-    )
+    summary = f"Étudiant en {profile.education[0].degree} à Lyon. "
+    if job:
+        summary += sentence(ranked[0].text)+" "
+    summary += availability(job)
     chunks = []
     expected = []
 
@@ -116,6 +121,8 @@ def compile_pdf(tex, expected):
         folder = Path(tmp)
         (folder / "cv.tex").write_text(tex)
         tectonic = os.getenv("TECTONIC")
+        if not tectonic and not shutil.which("xelatex"):
+            tectonic=shutil.which("tectonic")
         if tectonic:
             command = [tectonic, "-X", "compile", "--untrusted", "--only-cached", "cv.tex"]
         else:
@@ -179,35 +186,44 @@ def master_preview(root, profile):
     (root / "resume/ats_master.pdf").write_bytes(pdf)
 
 
-def build_packet(folder, profile, job, assessment, ranked, letter):
+def build_packet(folder, profile, job, assessment, ranked, letter, revision):
     tex, expected, used, skills = content(profile, job, ranked)
     pdf = compile_pdf(tex, expected)
     employer = job.company or "votre établissement"
     opening = f"Je vous adresse ma candidature pour le poste « {job.title} »"
-    opening += f" au sein de votre équipe ({employer})." if job.company else "."
+    opening += f" pour votre boutique {employer}." if job.company and "boutique" in job.description.lower() else "."
     degree = profile.education[0]
-    match = sentence(ranked[0].text)
+    top=ranked[0]
+    role=profile.experience[top.role].role
+    match=sentence(top.text)
+    if match.startswith("J’ai "):
+        match=f"Dans mon travail de {role[0].lower()+role[1:]}, j’ai "+match[len("J’ai "):]
+    schedule=availability(job).replace("Disponible","Je suis disponible",1)
     message = (
-        f"Bonjour,\n\n{opening} {match} Je suis disponible le samedi et le dimanche, "
-        f"pour environ 15 heures par semaine.\n\nBien cordialement,\n{profile.name}\n"
+        f"Bonjour,\n\n{opening} {match} {schedule}\n\nBien cordialement,\n{profile.name}\n"
     )
     text_letter = (
         f"Objet — Candidature au poste de {job.title}\n\nMadame, Monsieur,\n\n"
-        f"{opening} Je poursuis un {degree.degree} à {degree.school}.\n\n"
+        f"{opening} Je poursuis un {degree.degree} ({degree.school}).\n\n"
         f"{match} "
         + (sentence(ranked[1].text) + " " if len(ranked) > 1 else "")
         + "\n\n"
-        + AVAILABILITY
+        + schedule
         + " Je serais heureux d’échanger avec vous sur les missions et l’organisation du poste."
         f"\n\nBien cordialement,\n{profile.name}\n"
     )
     report = {
+        "material_revision": revision,
         "target": job.title,
         "employer": job.company,
         "match": match + " " + assessment.parts["weekend"].reason + ".",
         "profile_sha256": profile.master_sha256,
         "evidence_in_order": used,
         "skills_in_order": skills,
+        "relevant_topics": sorted(concepts(job.title+" "+job.description)),
+        "transferable_duties":[{"id":f.id,"experience":profile.experience[f.role].role,"duty":f.text,
+                               "topics":sorted(concepts(f.text)&concepts(job.description))}
+                              for f in ranked if f.id in used and concepts(f.text)&concepts(job.description)],
         "changes": [
             "Accroche adaptée au poste et disponibilité indiquée.",
             "Expériences et compétences classées selon les missions de l’offre.",
@@ -237,4 +253,8 @@ def build_packet(folder, profile, job, assessment, ranked, letter):
         for name, data in package.items():
             (staged / name).write_bytes(data)
         # Immutable revisions; replacing a stale draft never exposes partial documents.
+        if folder.exists():
+            archive=folder.parent/".history"/folder.name
+            archive.mkdir(parents=True,exist_ok=True)
+            folder.rename(archive/Path(temp).name.removeprefix(".build-"))
         staged.rename(folder)

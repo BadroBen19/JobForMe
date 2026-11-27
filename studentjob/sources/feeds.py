@@ -7,13 +7,14 @@ from zoneinfo import ZoneInfo
 
 from ..models import Job
 from ..network import SourceError
-from ..scoring import area
+from ..geo import area
 from ..text import clean, norm
 
 
 @dataclass
 class Batch:
     jobs: list[Job] = field(default_factory=list)
+    inventory: set[str] = field(default_factory=set)
     complete: bool = False
     invalid: int = 0
 
@@ -89,6 +90,7 @@ class FeedSource:
             for item in items:
                 try:
                     job = parse_item(item, self.spec, cfg)
+                    batch.inventory.add(job.external_id)
                     # Nationwide feeds may list hundreds of unrelated cities.
                     if self.spec.format != "teamtailor" or area(job, cfg)[0]:
                         batch.jobs.append(job)

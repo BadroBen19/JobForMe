@@ -8,6 +8,12 @@ from .text import norm
 DAY = r"(?:lundi|mardi|mercredi|jeudi|vendredi)"
 WEEKEND = r"(?:week[ -]?ends?|samedi(?:s)? (?:et |au )?dimanche(?:s)?)"
 DAYPAIR = r"samedis? (?:et |au )?dimanches?"
+# A stated contract assigning its entire working duration to the weekend is
+# schedule evidence; general availability, opening hours and bonuses are not.
+CONTRACT_WEEKEND = re.compile(
+    rf"\b(?:cdi|cdd|contrat)(?: etudiant)?(?: (?:a )?temps partiel)? (?:de )?(\d{{1,2}}) ?h(?:eures?)?"
+    rf"(?: par semaine)? (?:reparties? (?:sur )?)?(?:les? |chaque ){WEEKEND}\b"
+)
 EXCLUSIVE = (
     rf"\b(?:uniquement|exclusivement|seulement) (?:les? |du |le |en )?{WEEKEND}\b|"
     rf"\b{WEEKEND} (?:uniquement|exclusivement|seulement)\b|"
@@ -32,6 +38,9 @@ def extract(job: Job) -> Job:
     if job.weekly_hours is None:
         pat = r"(?<![\d,.])(\d{1,2}(?:[,.]\d+)?)\s*(?:h(?:eures?)?)\s*(?:/\s*(?:sem(?:aine)?\b|s\b)|(?:par |la )?semaine\b|hebdo)"
         matches = {float(x.replace(",", ".")) for x in re.findall(pat, body, re.I)}
+        for clause in body.splitlines():
+            if (allocation := CONTRACT_WEEKEND.search(norm(clause))) and not re.search(r"\d[,.]\d",clause):
+                matches.add(float(allocation[1]))
         if not matches:
             # A duration in a position title or an explicit contract field is useful;
             # a clock time in ordinary prose is a different quantity.
@@ -48,7 +57,7 @@ def extract(job: Job) -> Job:
             if 0 < h <= 168:
                 updates["weekly_hours"] = h
     if not job.working_days:
-        updates["working_days"] = line_matching(body, rf"\b(?:{WEEKEND}|samedis?|dimanches?|{DAY})\b")
+        updates["working_days"] = line_matching(job.description, EXCLUSIVE+"|"+CONTRACT_WEEKEND.pattern) or line_matching(body, rf"\b(?:{WEEKEND}|samedis?|dimanches?|{DAY})\b")
     if not job.experience:
         updates["experience"] = line_matching(
             body,
@@ -91,6 +100,7 @@ def assess(job: Job, cfg: Settings, today: date) -> Assessment:
     )
     exclusive = bool(
         re.search(EXCLUSIVE, n)
+        or (job.weekly_hours and any(m and int(m[1])==job.weekly_hours for m in (CONTRACT_WEEKEND.search(norm(line)) for line in body.splitlines())))
         or norm(job.working_days) in ("samedi dimanche", "samedi et dimanche", "samedi", "dimanche")
     )
     # A derived line that just repeats a title is weaker than explicit structured days.
@@ -101,7 +111,7 @@ def assess(job: Job, cfg: Settings, today: date) -> Assessment:
     if mandatory or negative_weekend:
         schedule, pts, reason = "incompatible", 0, "Présence en semaine ou repos le week-end"
         reject.append(reason)
-    elif exclusive and not re.search(rf"\b{DAY}s?\b|\ben semaine\b", schedule_text):
+    elif exclusive and not re.search(rf"\b{DAY}s?\b|\ben semaine\b|jours? feries?|vacances scolaires|autres jours|remplacements? ponctuels?", schedule_text):
         schedule, pts, reason = "confirmed", 35, "Jours de travail limités au week-end"
     else:
         weekend = bool(re.search(r"\b(?:week ?ends?|samedis?|dimanches?)\b", n))
@@ -111,6 +121,8 @@ def assess(job: Job, cfg: Settings, today: date) -> Assessment:
             "Exclusivité samedi/dimanche à confirmer",
         )
         missing.append(reason)
+    if schedule=="confirmed" and not re.search(r"\b\d{1,2}h[0-5]\d\b|\b\d{1,2}:\d{2}\b",body,re.I):
+        missing.append("Créneaux horaires précis")
     add("weekend", pts, 35, reason)
     job_terms = re.sub(
         r"\b(?:non complet|stage ou alternance (?:exclus|refuses)|hors (?:stage|alternance))\b", "", n
@@ -191,7 +203,7 @@ def assess(job: Job, cfg: Settings, today: date) -> Assessment:
         if not getattr(job, field):
             missing.append(label)
     score = sum(p.points for p in parts.values())
-    eligible = not reject and schedule == "confirmed" and job.full_description
+    eligible = not reject and schedule == "confirmed" and job.full_description and h is not None
     return Assessment(
         schedule=schedule,
         parts=parts,

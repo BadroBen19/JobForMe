@@ -38,6 +38,8 @@ class Checkpoint:
             data = gzip.decompress(self.cipher.decrypt(enc.read_bytes()))
             dest = self.root / rel
             dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if dest.exists() and dest.read_bytes()!=data:
+                raise BackupError("restore_requires_fresh_directory")
             dest.write_bytes(data)
             self.known[rel] = hashlib.sha256(data).digest()
 

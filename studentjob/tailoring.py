@@ -103,19 +103,23 @@ def facts(profile):
     ]
 
 
+def relevance(text,job):
+    topics=concepts(text)
+    needs=concepts(job.description)
+    title=concepts(job.title)
+    supporting=set()
+    if title & {"accueil","caisse","rayon"}:
+        supporting = needs & {"accueil","caisse","rayon","entretien"}
+    if "restauration" in title:
+        supporting |= needs & {"restauration","entretien","accueil"}
+    return 8*len(title & topics)+4*len(supporting & topics)+len(needs & topics)
+
+
 def rank(job, profile):
-    needs = concepts(job.description)
-    title = concepts(job.title)
-
     def score(f):
-        skill = concepts(f.text)
-        return (
-            5 * len(title & skill)
-            + 2 * len(needs & skill)
-            + len(concepts(profile.experience[f.role].role) & title)
-        )
-
-    return sorted(facts(profile), key=score, reverse=True)
+        role=profile.experience[f.role].role
+        return relevance(f.text,job)*2+relevance(role,job)
+    return sorted(facts(profile),key=score,reverse=True)
 
 
 def reword(text):
@@ -123,7 +127,7 @@ def reword(text):
     pairs = [
         ("Tenue de la caisse, encaissement", "Gestion de la caisse et encaissement"),
         ("Accueil et service des clients, conseil", "Accueil, service et conseil aux clients"),
-        ("Comme gérant : ", "Gestion du café : "),
+        ("Comme gérant : ", "Missions de gestion : "),
         ("Création de sites web", "Réalisation de sites web"),
         ("Réception de la marchandise", "Réception des marchandises"),
     ]
@@ -147,10 +151,12 @@ def requirements(job, profile):
             )
         )
     )
+    if job.qualifications:
+        stated.insert(0,job.qualifications)
     evidence = norm(
         " ".join(f.text for f in facts(profile)) + " " + " ".join(e.degree for e in profile.education)
     )
-    return [x[:350] for x in stated if norm(x) not in evidence]
+    return [x[:350] for x in dict.fromkeys(stated) if norm(x) not in evidence]
 
 
 def redact(text, profile):

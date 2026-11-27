@@ -82,7 +82,7 @@ def main(argv=None):
                     return (
                         2
                         if any("error" in v or v.get("invalid") for v in report["sources"].values())
-                        or report["deferred"]
+                        or report["deferred"] or report["delivery_errors"]
                         else 0
                     )
                 if args.command == "status":
