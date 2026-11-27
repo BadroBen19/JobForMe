@@ -9,7 +9,14 @@ from .text import norm
 CENTRES = {
     norm(k): v for k, v in json.loads(Path(__file__).with_name("communes.json").read_text()).items()
 }
-ALIASES = {"oullins": "oullins pierre benite", "pierre benite": "oullins pierre benite"}
+ALIASES = {
+    "oullins": "oullins pierre benite",
+    "pierre benite": "oullins pierre benite",
+    "eurexpo": "chassieu",
+    "eurexpo lyon": "chassieu",
+    "lyon part dieu": "lyon",
+    "lyon confluence": "lyon",
+}
 POSTCODES = {}
 for name, (_, _, codes) in CENTRES.items():
     for code in codes:

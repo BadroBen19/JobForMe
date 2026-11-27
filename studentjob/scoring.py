@@ -36,8 +36,12 @@ def extract(job: Job) -> Job:
         if match:
             updates["contract"] = match[1].upper()
     if job.weekly_hours is None:
-        pat = r"(?<![\d,.])(\d{1,2}(?:[,.]\d+)?)\s*(?:h(?:eures?)?)\s*(?:/\s*(?:sem(?:aine)?\b|s\b)|(?:par |la )?semaine\b|hebdo)"
-        matches = {float(x.replace(",", ".")) for x in re.findall(pat, body, re.I)}
+        # "15h", "15 heures", "15H00", "15h30" followed by a weekly unit.
+        pat = r"(?<![\d,.])(\d{1,2}(?:[,.]\d+)?)\s*(?:h(?:eures?)?)\s*([0-5]\d)?\s*(?:/\s*(?:sem(?:aine)?\b|s\b)|(?:par |la )?semaine\b|hebdo)"
+        matches = {
+            float(h.replace(",", ".")) + (int(m) / 60 if m else 0)
+            for h, m in re.findall(pat, body, re.I)
+        }
         for clause in body.splitlines():
             if (allocation := CONTRACT_WEEKEND.search(norm(clause))) and not re.search(r"\d[,.]\d",clause):
                 matches.add(float(allocation[1]))
@@ -151,7 +155,7 @@ def assess(job: Job, cfg: Settings, today: date) -> Assessment:
         pts = 15 if local else 0
         if cfg.max_commute_minutes is not None and job.transit_minutes > cfg.max_commute_minutes:
             reject.append("Trajet documenté trop long")
-    else:
+    elif cfg.max_commute_minutes is not None:
         missing.append("Temps de trajet en transports")
     add("lieu", pts, 15, reason)
     accessible = bool(

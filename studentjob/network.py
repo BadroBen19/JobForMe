@@ -18,6 +18,10 @@ class SourceError(Exception):
     pass
 
 
+class Skipped(Exception):
+    """A source that is configured but not usable yet (e.g. missing API keys)."""
+
+
 class Robots:
     def __init__(self, text):
         groups, agents, rules = [], [], []
@@ -113,10 +117,17 @@ class Network:
                 await asyncio.sleep(delay)
         raise SourceError("source_unavailable")
 
-    async def fetch(self, url, method="GET", interval=2, **kwargs):
+    async def fetch(self, url, method="GET", interval=2, robots=True, **kwargs):
         u = urlsplit(url)
         if u.scheme != "https" or u.username or u.password:
             raise SourceError("invalid_origin")
+        if not robots:
+            # Authenticated, documented APIs used under their own terms. Their hosts
+            # publish "Disallow: /" for crawlers, which does not apply to API clients.
+            res = await self._request(method, url, interval, **kwargs)
+            if res.status_code not in (200, 204, 206):
+                raise SourceError(f"http_{res.status_code}")
+            return res
         origin = f"https://{u.netloc}"
         if origin not in self.rules:
             r = await self._request("GET", origin + "/robots.txt", interval)

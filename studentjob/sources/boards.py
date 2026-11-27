@@ -5,7 +5,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ..models import Job
-from ..network import SourceError
+import re
+
+from ..network import Skipped
 from ..text import clean
 from .feeds import Batch
 from .structured import from_schema
@@ -13,7 +15,7 @@ from .structured import from_schema
 
 def secret(name):
     if not (v := os.environ.get(name)):
-        raise SourceError("credentials_missing")
+        raise Skipped("credentials_missing")
     return v
 
 
@@ -51,6 +53,7 @@ class Adzuna:
                         f"https://api.adzuna.com/v1/api/jobs/fr/search/{page}",
                         params=params,
                         interval=3,
+                        robots=False,
                     )
                 ).json()
                 for row in data["results"]:
@@ -94,6 +97,7 @@ class Jooble:
                         "https://jooble.org/api/" + secret("JOOBLE_API_KEY"),
                         method="POST",
                         interval=3,
+                        robots=False,
                         json={
                             "keywords": q,
                             "location": "Lyon",
@@ -133,6 +137,7 @@ class FranceTravail:
             await net.fetch(
                 "https://entreprise.francetravail.fr/connexion/oauth2/access_token",
                 method="POST",
+                robots=False,
                 params={"realm": "/partenaire"},
                 data={
                     "grant_type": "client_credentials",
@@ -149,6 +154,8 @@ class FranceTravail:
                     "commune": "69123",
                     "distance": round(cfg.radius_km),
                     "range": f"{page * 50}-{page * 50 + 49}",
+                    # Student and weekend jobs are part-time by definition.
+                    "tempsPlein": "false",
                 }
                 if q:
                     params["motsCles"] = q
@@ -156,6 +163,7 @@ class FranceTravail:
                     "https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search",
                     params=params,
                     headers={"Authorization": "Bearer " + token},
+                    robots=False,
                 )
                 rows = [] if res.status_code == 204 else res.json()["resultats"]
                 for row in rows:
@@ -163,6 +171,8 @@ class FranceTravail:
                         place = row.get("lieuTravail") or {}
                         company = (row.get("entreprise") or {}).get("nom")
                         ref = row["id"]
+                        # dureeTravailLibelle states the weekly duration, e.g. "15H00 Travail le week-end".
+                        weekly = re.match(r"\s*(\d{1,2})\s*H\s*(\d{2})?", row.get("dureeTravailLibelle") or "", re.I)
                         batch.jobs.append(
                             Job(
                                 source=self.name,
@@ -186,6 +196,9 @@ class FranceTravail:
                                     )
                                 )
                                 or None,
+                                weekly_hours=int(weekly[1]) + int(weekly[2] or 0) / 60
+                                if weekly and 0 < int(weekly[1]) <= 168
+                                else None,
                                 experience=row.get("experienceLibelle"),
                                 qualifications=", ".join(
                                     f["libelle"]
