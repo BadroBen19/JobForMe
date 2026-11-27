@@ -4,6 +4,8 @@
 |---|---|---|---|---|
 | **Indeed** | pages de résultats + annonce (Scrapling) | non | oui (annonce ouverte) | oui |
 | **HelloWork** | pages de résultats + JSON-LD de l'annonce (Scrapling) | non | oui | oui |
+| **StudentJob** | page « job étudiant Lyon » + JSON-LD (Scrapling) | non | oui | oui (annonces publicitaires filtrées) |
+| **JobToday** | offres « maison » à temps partiel + JSON-LD (Scrapling) | non | oui | oui |
 | Teamtailor (Normal, Bocuse, Five Guys…) | RSS d'enseigne | non | oui | oui |
 | Flatchr (Aux Merveilleux de Fred…) | JSON public | non | souvent | oui |
 | **France Travail** | API officielle | oui (gratuite) | oui | oui |
@@ -51,7 +53,23 @@ Ces sites interdisent la collecte automatique dans leurs conditions : garde des 
 (`max_source_pages`, `scrape_details_per_run`). Depuis GitHub Actions (IP de datacenter), Indeed peut
 refuser ; en local (IP résidentielle) cela fonctionne.
 
-## StudentJob, JobTeaser et autres sites
+## Sites examinés et non branchés
+
+| Site | Raison |
+|---|---|
+| Jobaviz (CROUS) | protection anti-robots Anubis sur toutes les pages + `Disallow: /recherche/` |
+| 1jeune1solution | `Disallow: /jobs-etudiants/` ; ses offres d'emploi viennent de France Travail (couvert par l'API) |
+| Welcome to the Jungle | refuse les robots (403 CloudFront jusque sur robots.txt) ; surtout CDI et stages |
+| JobTeaser | application JavaScript sans données dans la page, offres surtout stages/alternance via les écoles |
+| Wizbii | `Disallow: /search/`, surtout alternance et premiers emplois |
+| iQuesta | stages, alternance et jeunes diplômés |
+
+Pour une annonce intéressante sur l'un de ces sites, utilise le favori « Importer l'offre ».
+
+Une même offre publiée sur plusieurs sites (même employeur, même intitulé) n'est préparée et listée qu'une
+fois : les copies suivantes passent à l'étape `duplicate`.
+
+## StudentJob, JobTeaser et autres sites (import manuel)
 
 Utilise le favori **« Importer l'offre »** : ouvre [importer-offre.html](importer-offre.html)
 dans ton navigateur et glisse le bouton dans la barre de favoris. Sur une annonce, un clic télécharge
