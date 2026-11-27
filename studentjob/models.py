@@ -45,6 +45,10 @@ class Settings(Model):
     max_run_minutes: int = Field(15, ge=1, le=120)
     cover_letters: bool = True
     telegram: bool = False
+    # Telegram list of plausible offers that cannot be prepared automatically
+    # (weekend not confirmed, snippet only, hours unknown...).
+    digest: bool = True
+    digest_max: int = Field(15, ge=1, le=50)
     ai: AISettings = Field(default_factory=AISettings)
     feeds: list[Feed] = []
     flatchr: list[str] = []

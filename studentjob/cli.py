@@ -79,12 +79,14 @@ def main(argv=None):
                     except TimeoutError:
                         backup()
                         raise
-                    return (
-                        2
-                        if any("error" in v or v.get("invalid") for v in report["sources"].values())
-                        or report["deferred"] or report["delivery_errors"]
-                        else 0
-                    )
+                    network = [
+                        v
+                        for k, v in report["sources"].items()
+                        if k != "inbox" and "skipped" not in v
+                    ]
+                    # One flaky site is normal; fail only when nothing could be collected.
+                    blind = bool(network) and all("error" in v for v in network)
+                    return 2 if blind or report["deferred"] or report["delivery_errors"] else 0
                 if args.command == "status":
                     print(
                         json.dumps(
@@ -120,7 +122,7 @@ def main(argv=None):
                     row = store.db.execute(
                         "SELECT delivery FROM jobs WHERE id=?", (args.id,)
                     ).fetchone()
-                    if not row or row[0] not in ("uncertain", "in_flight"):
+                    if not row or row[0] not in ("uncertain", "in_flight", "failed", "retry_later"):
                         raise ValueError("No ambiguous delivery for this ID")
                     store.update(
                         args.id, delivery="sent" if args.observed == "received" else "pending"
@@ -129,6 +131,9 @@ def main(argv=None):
             finally:
                 store.db.close()
         return 0
+    except BlockingIOError:
+        print(json.dumps({"event": "already_running", "lock": "state/agent.lock"}), file=sys.stderr)
+        return 1
     except Exception as exc:
         # Never print HTTP URLs, tokens, validation inputs or CV text in runner logs.
         print(json.dumps({"event": "command_failed", "error": type(exc).__name__}), file=sys.stderr)

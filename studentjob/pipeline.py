@@ -8,7 +8,7 @@ import httpx
 
 from .ai import Deferred, EvidenceProvider
 from .documents import DocumentError, build_packet
-from .network import AGENT, Network, SourceError
+from .network import AGENT, Network, Skipped, SourceError
 from .scoring import assess, extract
 from .sources.boards import Adzuna, FranceTravail, Inbox, Jooble
 from .sources.flatchr import Flatchr
@@ -49,6 +49,8 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
         async def collect(source):
             try:
                 batch = await source.collect(net, cfg)
+            except Skipped as exc:
+                return source, None, ("skipped", str(exc))
             except Exception as exc:
                 reason = str(exc) if isinstance(exc, SourceError) else type(exc).__name__
                 return source, None, reason
@@ -56,6 +58,10 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
 
         for task in asyncio.as_completed([collect(s) for s in sources]):
             source, batch, err = await task
+            if isinstance(err, tuple):
+                summary["sources"][source.name] = {"skipped": err[1]}
+                log("source_skipped", source=source.name, reason=err[1])
+                continue
             if err:
                 summary["sources"][source.name] = {"error": err}
                 log("source_failed", source=source.name, reason=err)
@@ -72,6 +78,7 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
         ai = EvidenceProvider(client, cfg.ai, store, checkpoint)
         sender = Telegram(client) if cfg.telegram else None
         candidates = []
+        reviewable = []
         for row, job in store.entries(today):
             a = assess(job, cfg, today)
             if row["assessment"] != a.model_dump_json():
@@ -85,6 +92,11 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                 else:
                     candidates.append((row, job, a))
                     continue
+            recent = (current - job.collected).total_seconds() <= 36 * 3600
+            if stage == "review" and recent and (
+                a.parts["weekend"].points or a.parts["heures"].points
+            ):
+                reviewable.append((row, job, a))
             if row["stage"] != stage:
                 store.update(row["id"], stage=stage)
         for row, job, a in sorted(
@@ -138,6 +150,14 @@ async def run(root, cfg, profile, store, checkpoint, offline=False, transport=No
                     log("delivery_requires_attention",job=key,outcome=outcome)
                 if outcome == "retry_later":
                     sender = None
+        if sender and cfg.digest:
+            seen = store.notified()
+            fresh = sorted(
+                (x for x in reviewable if x[0]["id"] not in seen), key=lambda x: -x[2].score
+            )[: cfg.digest_max]
+            if fresh and await sender.digest([(j, a) for _, j, a in fresh]):
+                store.mark_notified([r["id"] for r, _, _ in fresh])
+                summary["digest"] = len(fresh)
         checkpoint()
     summary["stages"] = store.stats()
     log("run_finished", **summary)

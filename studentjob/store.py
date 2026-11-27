@@ -24,6 +24,7 @@ CREATE INDEX IF NOT EXISTS signatures ON listings(signature);
 CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS budgets(day TEXT PRIMARY KEY, requests INTEGER NOT NULL, tokens INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS events(job TEXT, time TEXT, event TEXT);
+CREATE TABLE IF NOT EXISTS notified(id TEXT PRIMARY KEY REFERENCES jobs(id), time TEXT NOT NULL);
 """
 
 
@@ -143,6 +144,15 @@ class Store:
     def cache(self, key, value):
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO cache VALUES(?,?)", (key, json.dumps(value)))
+
+    def notified(self):
+        return {r[0] for r in self.db.execute("SELECT id FROM notified")}
+
+    def mark_notified(self, keys):
+        with self.db:
+            self.db.executemany(
+                "INSERT OR IGNORE INTO notified VALUES(?,?)", [(k, now()) for k in keys]
+            )
 
     def stats(self):
         return {r[0]: r[1] for r in self.db.execute("SELECT stage,COUNT(*) FROM jobs GROUP BY stage")}

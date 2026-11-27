@@ -36,6 +36,35 @@ class Telegram:
         ]
         return "\n".join(rows)
 
+    async def digest(self, items):
+        """Plain-text list of offers to check by hand. Returns True when all parts were sent."""
+        lines = [f"🔎 {len(items)} offre(s) à vérifier — non préparées automatiquement"]
+        for n, (job, a) in enumerate(items, 1):
+            why = ", ".join(a.missing[:2]) or "à confirmer"
+            lines.append(
+                f"\n{n}. {job.title} — {job.company or 'employeur ?'}\n"
+                f"   {job.location or 'lieu ?'} · {a.score}/100 · {why}\n   {job.url}"
+            )
+        parts, chunk = [], ""
+        for line in lines:
+            if len((chunk + line).encode("utf-16-le")) > 7600:
+                parts.append(chunk)
+                chunk = ""
+            chunk += line + "\n"
+        parts.append(chunk)
+        for text in parts:
+            try:
+                res = await self.client.post(
+                    f"https://api.telegram.org/bot{self.token}/sendMessage",
+                    data={"chat_id": self.chat, "text": text, "disable_web_page_preview": "true"},
+                    timeout=30,
+                )
+                if res.status_code != 200 or res.json().get("ok") is not True:
+                    return False
+            except (httpx.HTTPError, ValueError):
+                return False
+        return True
+
     async def send(self, job, assessment, folder: Path):
         text = self.caption(job, assessment, folder)
         names = ["tailored_cv.pdf", "tailored_cv.tex"]
@@ -89,7 +118,10 @@ class Telegram:
                 and len(data["result"]) == len(files)
             ):
                 return "sent"
-            if data.get("ok") is False and res.status_code in (400, 401, 403, 429):
+            if data.get("ok") is False and res.status_code == 400:
+                # The request itself is rejected: retrying the same packet cannot help.
+                return "failed"
+            if data.get("ok") is False and res.status_code in (401, 403, 429):
                 return "retry_later"
         except (httpx.HTTPError, ValueError, TypeError, KeyError):
             pass
